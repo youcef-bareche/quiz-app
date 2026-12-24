@@ -1,0 +1,15 @@
+.app {
+  width: min(100% - 2rem, 48rem);
+  margin: 0 auto;
+  padding: 4rem 0;
+}
+
+.app h1 {
+  margin: 0;
+  font-size: clamp(2rem, 6vw, 3.5rem);
+}
+
+.app p {
+  color: #5b6472;
+  font-size: 1.125rem;
+}
