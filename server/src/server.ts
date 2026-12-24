@@ -1,9 +1,9 @@
-import { connect } from "mongoose";
 import { app } from "./app.js";
 import { env } from "./config/env.js";
+import { connectDatabase } from "./config/database.js";
 
 async function startServer(): Promise<void> {
-  await connect(env.MONGODB_URI);
+  await connectDatabase();
 
   app.listen(env.PORT, () => {
     console.log(`Server listening on port ${env.PORT}`);
