@@ -15,5 +15,8 @@ export const questionValidator = z.object({
 });
 
 export type QuestionInput = z.infer<typeof questionValidator>;
+export const updateQuestionValidator = questionValidator;
+export const questionIdValidator = z.string().regex(/^[0-9a-fA-F]{24}$/);
+export type UpdateQuestionInput = QuestionInput;
 
 export default questionValidator;

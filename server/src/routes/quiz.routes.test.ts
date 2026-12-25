@@ -99,8 +99,107 @@ test("POST /questions creates a standalone question using the correct option ind
       }),
     });
     assert.equal(invalidResponse.status, 400);
+
   } finally {
     QuestionModel.prototype.save = originalQuestionSave;
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+    });
+  }
+});
+
+test("PUT /questions/:questionId rejects a malformed question ID", async () => {
+  const app = express();
+  app.use(express.json());
+  app.use("/api", quizRouter);
+  const server = app.listen(0);
+
+  try {
+    await new Promise<void>((resolve) => server.once("listening", resolve));
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+
+    const response = await fetch(
+      `http://127.0.0.1:${address.port}/api/questions/not-a-question-id`,
+      {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          text: "Updated question",
+          options: ["First", "Second", "Third"],
+          correctAnswer: 0,
+        }),
+      },
+    );
+
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), { error: "Invalid question ID" });
+  } finally {
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+    });
+  }
+});
+
+test("PUT /questions/:questionId replaces question data and stores the correct option", async () => {
+  const originalFindById = QuestionModel.findById;
+  const originalSave = QuestionModel.prototype.save;
+  const question = new QuestionModel({
+    text: "Old question",
+    options: ["Old A", "Old B", "Old C"].map((text) => ({ text })),
+  });
+  question.correctAnswer = question.options[0]._id;
+
+  Object.defineProperty(QuestionModel, "findById", {
+    configurable: true,
+    writable: true,
+    value: async () => question,
+  });
+  QuestionModel.prototype.save = async function () {
+    return this;
+  };
+
+  const app = express();
+  app.use(express.json());
+  app.use("/api", quizRouter);
+  const server = app.listen(0);
+
+  try {
+    await new Promise<void>((resolve) => server.once("listening", resolve));
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+
+    const response = await fetch(
+      `http://127.0.0.1:${address.port}/api/questions/507f1f77bcf86cd799439011`,
+      {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          text: "Updated question",
+          options: ["Updated A", "Updated B", "Updated C", "Updated D"],
+          correctAnswer: 2,
+        }),
+      },
+    );
+
+    const responseBody = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(responseBody.message, "Question updated successfully");
+    assert.equal(question.text, "Updated question");
+    assert.deepEqual(question.options.map((option) => option.text), [
+      "Updated A",
+      "Updated B",
+      "Updated C",
+      "Updated D",
+    ]);
+    assert.equal(
+      question.correctAnswer.toString(),
+      question.options[2]._id.toString(),
+    );
+  } finally {
+    QuestionModel.findById = originalFindById;
+    QuestionModel.prototype.save = originalSave;
+    server.closeAllConnections();
     await new Promise<void>((resolve, reject) => {
       server.close((error) => (error ? reject(error) : resolve()));
     });

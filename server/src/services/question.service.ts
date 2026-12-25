@@ -16,3 +16,20 @@ export const createQuestion = async (input: CreateQuestionInput) => {
 
   return question;
 };
+
+export const updateQuestion = async (
+  questionId: string,
+  input: CreateQuestionInput,
+) => {
+  const question = await QuestionModel.findById(questionId);
+  if (!question) {
+    return null;
+  }
+
+  question.text = input.text;
+  question.set("options", input.options.map((text) => ({ text })));
+  question.correctAnswer = question.options[input.correctAnswer]._id;
+  await question.save();
+
+  return question;
+};
