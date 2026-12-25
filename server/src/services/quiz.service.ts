@@ -42,4 +42,6 @@ const updateQuiz = async (
   return quiz;
 };
 
-export { createQuiz, getPublishedQuizzes, getQuizById, updateQuiz };
+const deleteQuiz = async (quizId: string) => QuizModel.findByIdAndDelete(quizId).exec();
+
+export { createQuiz, getPublishedQuizzes, getQuizById, updateQuiz, deleteQuiz };

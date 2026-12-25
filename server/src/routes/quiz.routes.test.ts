@@ -226,6 +226,62 @@ test("PUT /quizzes/:quizId updates title and description only", async () => {
   }
 });
 
+test("DELETE /quizzes/:quizId deletes a quiz or returns the appropriate error", async () => {
+  const originalFindByIdAndDelete = QuizModel.findByIdAndDelete;
+  const quiz = new QuizModel({
+    title: "Quiz to delete",
+    createdBy: new Types.ObjectId(),
+    isPublished: false,
+  });
+  let quizToDelete: InstanceType<typeof QuizModel> | null = quiz;
+  let requestedId: string | undefined;
+
+  Object.defineProperty(QuizModel, "findByIdAndDelete", {
+    configurable: true,
+    writable: true,
+    value: (id: string) => {
+      requestedId = id;
+      return { exec: async () => quizToDelete };
+    },
+  });
+
+  const app = express();
+  app.use("/api", quizRouter);
+  const server = app.listen(0);
+
+  try {
+    await new Promise<void>((resolve) => server.once("listening", resolve));
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const url = `http://127.0.0.1:${address.port}/api/quizzes/507f1f77bcf86cd799439011`;
+
+    const response = await fetch(url, { method: "DELETE" });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+      message: "Quiz deleted successfully",
+    });
+    assert.equal(requestedId, "507f1f77bcf86cd799439011");
+
+    quizToDelete = null;
+    const missingResponse = await fetch(url, { method: "DELETE" });
+    assert.equal(missingResponse.status, 404);
+    assert.deepEqual(await missingResponse.json(), { message: "Quiz not found" });
+
+    const invalidIdResponse = await fetch(
+      `http://127.0.0.1:${address.port}/api/quizzes/not-a-quiz-id`,
+      { method: "DELETE" },
+    );
+    assert.equal(invalidIdResponse.status, 400);
+    assert.deepEqual(await invalidIdResponse.json(), { message: "Invalid quiz ID" });
+  } finally {
+    QuizModel.findByIdAndDelete = originalFindByIdAndDelete;
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+    });
+  }
+});
+
 test("POST /questions creates a standalone question using the correct option index", async () => {
   const originalQuestionSave = QuestionModel.prototype.save;
   let savedQuestion: InstanceType<typeof QuestionModel> | undefined;

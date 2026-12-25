@@ -4,6 +4,7 @@ import {
   getQuizzes,
   postQuiz,
   putQuiz,
+  deleteQuizById,
 } from "../controllers/quiz.controller.js";
 import {
   deleteQuestionById,
@@ -20,6 +21,7 @@ quizRouter.post("/quizzes", validateBody(quizValidator), postQuiz);
 quizRouter.get("/quizzes", getQuizzes);
 quizRouter.get("/quizzes/:quizId", getQuiz);
 quizRouter.put("/quizzes/:quizId", validateBody(updateQuizValidator), putQuiz);
+quizRouter.delete("/quizzes/:quizId", deleteQuizById);
 quizRouter.post("/questions", validateBody(questionValidator), postQuestion);
 quizRouter.put("/questions/:questionId", validateBody(updateQuestionValidator), putQuestion);
 quizRouter.delete("/questions/:questionId", deleteQuestionById);
