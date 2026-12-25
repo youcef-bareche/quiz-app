@@ -26,4 +26,20 @@ const getQuizById = async (quizId: string) => {
   return quiz;
 };
 
-export { createQuiz, getPublishedQuizzes, getQuizById };
+const updateQuiz = async (
+  quizId: string,
+  input: { title: string; description?: string },
+) => {
+  const quiz = await QuizModel.findById(quizId).exec();
+  if (!quiz) {
+    return null;
+  }
+
+  quiz.title = input.title;
+  quiz.description = input.description;
+  await quiz.save();
+
+  return quiz;
+};
+
+export { createQuiz, getPublishedQuizzes, getQuizById, updateQuiz };

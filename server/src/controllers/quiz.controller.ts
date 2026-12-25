@@ -1,6 +1,15 @@
 import type { Request, Response } from "express";
-import type { Quiz } from "../validators/quiz.validator.js";
-import { createQuiz, getPublishedQuizzes, getQuizById } from "../services/quiz.service.js";
+import {
+  quizIdValidator,
+  type Quiz,
+  type UpdateQuizInput,
+} from "../validators/quiz.validator.js";
+import {
+  createQuiz,
+  getPublishedQuizzes,
+  getQuizById,
+  updateQuiz,
+} from "../services/quiz.service.js";
 
 export const postQuiz = async (req: Request<{}, {}, Quiz>, res: Response) => {
   const { title, description } = req.body;
@@ -27,3 +36,25 @@ export const getQuiz = async (req: Request<{ quizId: string }>, res: Response) =
 
   res.status(200).json(quiz);
 }
+
+export const putQuiz = async (
+  req: Request<{ quizId: string }, {}, UpdateQuizInput>,
+  res: Response,
+) => {
+  const quizIdResult = quizIdValidator.safeParse(req.params.quizId);
+  if (!quizIdResult.success) {
+    res.status(400).json({ message: "Invalid quiz ID" });
+    return;
+  }
+
+  const quiz = await updateQuiz(quizIdResult.data, req.body);
+  if (!quiz) {
+    res.status(404).json({ message: "Quiz not found" });
+    return;
+  }
+
+  res.status(200).json({
+    message: "Quiz updated successfully",
+    quiz,
+  });
+};

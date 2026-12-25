@@ -6,5 +6,8 @@ const quizValidator = z.object({
 });
 
 export type Quiz = z.infer<typeof quizValidator>;
+export const updateQuizValidator = quizValidator;
+export const quizIdValidator = z.string().regex(/^[0-9a-fA-F]{24}$/);
+export type UpdateQuizInput = Quiz;
 
 export default quizValidator;

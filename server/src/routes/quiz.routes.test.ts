@@ -145,6 +145,87 @@ test("POST /quizzes creates an unpublished quiz with the placeholder creator", a
   }
 });
 
+test("PUT /quizzes/:quizId updates title and description only", async () => {
+  const originalFindById = QuizModel.findById;
+  const originalSave = QuizModel.prototype.save;
+  const quiz = new QuizModel({
+    title: "Original title",
+    description: "Original description",
+    createdBy: new Types.ObjectId(),
+    isPublished: true,
+  });
+  let quizToUpdate: InstanceType<typeof QuizModel> | null = quiz;
+  let savedQuiz: InstanceType<typeof QuizModel> | undefined;
+
+  Object.defineProperty(QuizModel, "findById", {
+    configurable: true,
+    writable: true,
+    value: () => ({ exec: async () => quizToUpdate }),
+  });
+  QuizModel.prototype.save = async function () {
+    savedQuiz = this;
+    return this;
+  };
+
+  const app = express();
+  app.use(express.json());
+  app.use("/api", quizRouter);
+  const server = app.listen(0);
+
+  try {
+    await new Promise<void>((resolve) => server.once("listening", resolve));
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const url = `http://127.0.0.1:${address.port}/api/quizzes/507f1f77bcf86cd799439011`;
+
+    const response = await fetch(url, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        title: "Updated title",
+        description: "Updated description",
+      }),
+    });
+
+    assert.equal(response.status, 200);
+    const responseBody = await response.json();
+    assert.equal(responseBody.message, "Quiz updated successfully");
+    assert.equal(responseBody.quiz.title, "Updated title");
+    assert.equal(responseBody.quiz.description, "Updated description");
+    assert.equal(responseBody.quiz.isPublished, true);
+    assert.equal(savedQuiz?.title, "Updated title");
+    assert.equal(savedQuiz?.description, "Updated description");
+    assert.equal(savedQuiz?.isPublished, true);
+
+    quizToUpdate = null;
+    const missingResponse = await fetch(url, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ title: "Updated title" }),
+    });
+    assert.equal(missingResponse.status, 404);
+    assert.deepEqual(await missingResponse.json(), { message: "Quiz not found" });
+
+    const invalidIdResponse = await fetch(
+      `http://127.0.0.1:${address.port}/api/quizzes/not-a-quiz-id`,
+      {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ title: "Updated title" }),
+      },
+    );
+    assert.equal(invalidIdResponse.status, 400);
+    assert.deepEqual(await invalidIdResponse.json(), { message: "Invalid quiz ID" });
+  } finally {
+    QuizModel.findById = originalFindById;
+    QuizModel.prototype.save = originalSave;
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+    });
+  }
+});
+
 test("POST /questions creates a standalone question using the correct option index", async () => {
   const originalQuestionSave = QuestionModel.prototype.save;
   let savedQuestion: InstanceType<typeof QuestionModel> | undefined;
