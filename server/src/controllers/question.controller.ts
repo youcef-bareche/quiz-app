@@ -4,7 +4,11 @@ import {
   type QuestionInput,
   type UpdateQuestionInput,
 } from "../validators/question.validator.js";
-import { createQuestion, updateQuestion } from "../services/question.service.js";
+import {
+  createQuestion,
+  deleteQuestion,
+  updateQuestion,
+} from "../services/question.service.js";
 
 export const postQuestion = async (
   req: Request<{}, {}, QuestionInput>,
@@ -38,4 +42,23 @@ export const putQuestion = async (
     message: "Question updated successfully",
     question,
   });
+};
+
+export const deleteQuestionById = async (
+  req: Request<{ questionId: string }>,
+  res: Response,
+) => {
+  const questionIdResult = questionIdValidator.safeParse(req.params.questionId);
+  if (!questionIdResult.success) {
+    res.status(400).json({ error: "Invalid question ID" });
+    return;
+  }
+
+  const question = await deleteQuestion(questionIdResult.data);
+  if (!question) {
+    res.status(404).json({ error: "Question not found" });
+    return;
+  }
+
+  res.status(200).json({ message: "Question deleted successfully" });
 };

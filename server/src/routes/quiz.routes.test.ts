@@ -205,3 +205,55 @@ test("PUT /questions/:questionId replaces question data and stores the correct o
     });
   }
 });
+
+test("DELETE /questions/:questionId deletes a question and handles invalid or missing IDs", async () => {
+  const originalFindByIdAndDelete = QuestionModel.findByIdAndDelete;
+  const question = new QuestionModel({
+    text: "Question to delete",
+    options: ["First", "Second", "Third"].map((text) => ({ text })),
+  });
+  question.correctAnswer = question.options[0]._id;
+  let questionToDelete: InstanceType<typeof QuestionModel> | null = question;
+
+  Object.defineProperty(QuestionModel, "findByIdAndDelete", {
+    configurable: true,
+    writable: true,
+    value: async () => questionToDelete,
+  });
+
+  const app = express();
+  app.use(express.json());
+  app.use("/api", quizRouter);
+  const server = app.listen(0);
+
+  try {
+    await new Promise<void>((resolve) => server.once("listening", resolve));
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const url = `http://127.0.0.1:${address.port}/api/questions/507f1f77bcf86cd799439011`;
+
+    const response = await fetch(url, { method: "DELETE" });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+      message: "Question deleted successfully",
+    });
+
+    questionToDelete = null;
+    const missingResponse = await fetch(url, { method: "DELETE" });
+    assert.equal(missingResponse.status, 404);
+    assert.deepEqual(await missingResponse.json(), { error: "Question not found" });
+
+    const invalidIdResponse = await fetch(
+      `http://127.0.0.1:${address.port}/api/questions/not-a-question-id`,
+      { method: "DELETE" },
+    );
+    assert.equal(invalidIdResponse.status, 400);
+    assert.deepEqual(await invalidIdResponse.json(), { error: "Invalid question ID" });
+  } finally {
+    QuestionModel.findByIdAndDelete = originalFindByIdAndDelete;
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+    });
+  }
+});

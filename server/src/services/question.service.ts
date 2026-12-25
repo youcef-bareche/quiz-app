@@ -33,3 +33,6 @@ export const updateQuestion = async (
 
   return question;
 };
+
+export const deleteQuestion = async (questionId: string) =>
+  QuestionModel.findByIdAndDelete(questionId);
