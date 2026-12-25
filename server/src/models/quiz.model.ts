@@ -33,7 +33,7 @@ const quizSchema = new Schema(
 );
 
 quizSchema.pre("save", async function () {
-  if (!this.isNew) {
+  if (!this.isNew || this.$locals.skipAdminCheck === true) {
     return;
   }
 

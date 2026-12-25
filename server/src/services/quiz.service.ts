@@ -1,0 +1,19 @@
+import { Types } from "mongoose";
+import { QuizModel } from "../models/quiz.model.js";
+
+const PLACEHOLDER_CREATED_BY = new Types.ObjectId("000000000000000000000001");
+
+const createQuiz = async (title: string, description: string | undefined) => {
+  const quiz = new QuizModel({
+    title,
+    description,
+    createdBy: PLACEHOLDER_CREATED_BY,
+    isPublished: false,
+  });
+  // Temporary placeholder creator skips the admin lookup until authentication is wired.
+  quiz.$locals.skipAdminCheck = true;
+  await quiz.save();
+  return quiz;
+};
+
+export { createQuiz };
