@@ -44,4 +44,23 @@ const updateQuiz = async (
 
 const deleteQuiz = async (quizId: string) => QuizModel.findByIdAndDelete(quizId).exec();
 
-export { createQuiz, getPublishedQuizzes, getQuizById, updateQuiz, deleteQuiz };
+const setQuizPublished = async (quizId: string, isPublished: boolean) => {
+  const quiz = await QuizModel.findById(quizId).exec();
+  if (!quiz) {
+    return null;
+  }
+
+  quiz.isPublished = isPublished;
+  await quiz.save();
+
+  return quiz;
+};
+
+export {
+  createQuiz,
+  getPublishedQuizzes,
+  getQuizById,
+  updateQuiz,
+  deleteQuiz,
+  setQuizPublished,
+};

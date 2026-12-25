@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import {
   quizIdValidator,
+  type QuizPublicationInput,
   type Quiz,
   type UpdateQuizInput,
 } from "../validators/quiz.validator.js";
@@ -10,6 +11,7 @@ import {
   getQuizById,
   updateQuiz,
   deleteQuiz,
+  setQuizPublished,
 } from "../services/quiz.service.js";
 
 export const postQuiz = async (req: Request<{}, {}, Quiz>, res: Response) => {
@@ -77,4 +79,31 @@ export const deleteQuizById = async (
   }
 
   res.status(200).json({ message: "Quiz deleted successfully" });
+};
+
+export const patchQuizPublication = async (
+  req: Request<{ quizId: string }, {}, QuizPublicationInput>,
+  res: Response,
+) => {
+  const quizIdResult = quizIdValidator.safeParse(req.params.quizId);
+  if (!quizIdResult.success) {
+    res.status(400).json({ message: "Invalid quiz ID" });
+    return;
+  }
+
+  const quiz = await setQuizPublished(
+    quizIdResult.data,
+    req.body.isPublished,
+  );
+  if (!quiz) {
+    res.status(404).json({ message: "Quiz not found" });
+    return;
+  }
+
+  res.status(200).json({
+    message: quiz.isPublished
+      ? "Quiz published successfully"
+      : "Quiz unpublished successfully",
+    quiz,
+  });
 };

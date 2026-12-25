@@ -282,6 +282,98 @@ test("DELETE /quizzes/:quizId deletes a quiz or returns the appropriate error", 
   }
 });
 
+test("PATCH /quizzes/:quizId/publication publishes and unpublishes a quiz", async () => {
+  const originalFindById = QuizModel.findById;
+  const originalSave = QuizModel.prototype.save;
+  const quiz = new QuizModel({
+    title: "Quiz publication",
+    createdBy: new Types.ObjectId(),
+    isPublished: false,
+  });
+  let quizToUpdate: InstanceType<typeof QuizModel> | null = quiz;
+  let saveCount = 0;
+
+  Object.defineProperty(QuizModel, "findById", {
+    configurable: true,
+    writable: true,
+    value: () => ({ exec: async () => quizToUpdate }),
+  });
+  QuizModel.prototype.save = async function () {
+    saveCount += 1;
+    return this;
+  };
+
+  const app = express();
+  app.use(express.json());
+  app.use("/api", quizRouter);
+  const server = app.listen(0);
+
+  try {
+    await new Promise<void>((resolve) => server.once("listening", resolve));
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const url = `http://127.0.0.1:${address.port}/api/quizzes/507f1f77bcf86cd799439011/publication`;
+
+    const publishResponse = await fetch(url, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ isPublished: true }),
+    });
+    assert.equal(publishResponse.status, 200);
+    const publishedBody = await publishResponse.json();
+    assert.equal(publishedBody.message, "Quiz published successfully");
+    assert.equal(publishedBody.quiz.isPublished, true);
+    assert.equal(quiz.isPublished, true);
+    assert.equal(quiz.title, "Quiz publication");
+
+    const unpublishResponse = await fetch(url, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ isPublished: false }),
+    });
+    assert.equal(unpublishResponse.status, 200);
+    const unpublishedBody = await unpublishResponse.json();
+    assert.equal(unpublishedBody.message, "Quiz unpublished successfully");
+    assert.equal(unpublishedBody.quiz.isPublished, false);
+    assert.equal(quiz.isPublished, false);
+    assert.equal(saveCount, 2);
+
+    const invalidBodyResponse = await fetch(url, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ isPublished: "true" }),
+    });
+    assert.equal(invalidBodyResponse.status, 400);
+
+    const invalidIdResponse = await fetch(
+      `http://127.0.0.1:${address.port}/api/quizzes/not-a-quiz-id/publication`,
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ isPublished: true }),
+      },
+    );
+    assert.equal(invalidIdResponse.status, 400);
+    assert.deepEqual(await invalidIdResponse.json(), { message: "Invalid quiz ID" });
+
+    quizToUpdate = null;
+    const missingResponse = await fetch(url, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ isPublished: true }),
+    });
+    assert.equal(missingResponse.status, 404);
+    assert.deepEqual(await missingResponse.json(), { message: "Quiz not found" });
+  } finally {
+    QuizModel.findById = originalFindById;
+    QuizModel.prototype.save = originalSave;
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+    });
+  }
+});
+
 test("POST /questions creates a standalone question using the correct option index", async () => {
   const originalQuestionSave = QuestionModel.prototype.save;
   let savedQuestion: InstanceType<typeof QuestionModel> | undefined;
