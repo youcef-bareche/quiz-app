@@ -1,9 +1,105 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import express from "express";
+import { Types } from "mongoose";
 import { QuizModel } from "../models/quiz.model.js";
 import { QuestionModel } from "../models/question.model.js";
 import { quizRouter } from "./quiz.routes.js";
+
+test("GET /quizzes returns published quizzes", async () => {
+  const originalFind = QuizModel.find;
+  const publishedQuizzes = [
+    new QuizModel({
+      title: "Published quiz",
+      createdBy: new Types.ObjectId(),
+      isPublished: true,
+    }),
+  ];
+  let queryFilter: Record<string, unknown> | undefined;
+
+  Object.defineProperty(QuizModel, "find", {
+    configurable: true,
+    writable: true,
+    value: (filter: Record<string, unknown>) => {
+      queryFilter = filter;
+      return { exec: async () => publishedQuizzes };
+    },
+  });
+
+  const app = express();
+  app.use("/api", quizRouter);
+  const server = app.listen(0);
+
+  try {
+    await new Promise<void>((resolve) => server.once("listening", resolve));
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/quizzes`);
+
+    assert.equal(response.status, 200);
+    const responseBody = await response.json();
+    assert.equal(responseBody.length, 1);
+    assert.equal(responseBody[0].title, "Published quiz");
+    assert.equal(responseBody[0].isPublished, true);
+    assert.deepEqual(queryFilter, { isPublished: true });
+  } finally {
+    QuizModel.find = originalFind;
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+    });
+  }
+});
+
+test("GET /quizzes/:quizId returns the matching quiz or 404 when missing", async () => {
+  const originalFindById = QuizModel.findById;
+  const quiz = new QuizModel({
+    title: "Quiz by ID",
+    createdBy: new Types.ObjectId(),
+    isPublished: true,
+  });
+  let quizToFind: InstanceType<typeof QuizModel> | null = quiz;
+  let requestedId: string | undefined;
+
+  Object.defineProperty(QuizModel, "findById", {
+    configurable: true,
+    writable: true,
+    value: (id: string) => {
+      requestedId = id;
+      return { exec: async () => quizToFind };
+    },
+  });
+
+  const app = express();
+  app.use("/api", quizRouter);
+  const server = app.listen(0);
+
+  try {
+    await new Promise<void>((resolve) => server.once("listening", resolve));
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const url = `http://127.0.0.1:${address.port}/api/quizzes/507f1f77bcf86cd799439011`;
+
+    const response = await fetch(url);
+
+    assert.equal(response.status, 200);
+    const responseBody = await response.json();
+    assert.equal(responseBody.title, "Quiz by ID");
+    assert.equal(requestedId, "507f1f77bcf86cd799439011");
+
+    quizToFind = null;
+    const missingResponse = await fetch(url);
+    assert.equal(missingResponse.status, 404);
+    assert.deepEqual(await missingResponse.json(), { message: "Quiz not found" });
+  } finally {
+    QuizModel.findById = originalFindById;
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+    });
+  }
+});
 
 test("POST /quizzes creates an unpublished quiz with the placeholder creator", async () => {
   const originalSave = QuizModel.prototype.save;

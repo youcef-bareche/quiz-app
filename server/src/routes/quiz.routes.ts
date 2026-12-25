@@ -1,5 +1,9 @@
 import { Router } from "express";
-import { postQuiz } from "../controllers/quiz.controller.js";
+import {
+  getQuiz,
+  getQuizzes,
+  postQuiz,
+} from "../controllers/quiz.controller.js";
 import {
   deleteQuestionById,
   postQuestion,
@@ -12,6 +16,8 @@ import questionValidator, { updateQuestionValidator } from "../validators/questi
 export const quizRouter = Router();
 
 quizRouter.post("/quizzes", validateBody(quizValidator), postQuiz);
+quizRouter.get("/quizzes", getQuizzes);
+quizRouter.get("/quizzes/:quizId", getQuiz);
 quizRouter.post("/questions", validateBody(questionValidator), postQuestion);
 quizRouter.put("/questions/:questionId", validateBody(updateQuestionValidator), putQuestion);
 quizRouter.delete("/questions/:questionId", deleteQuestionById);

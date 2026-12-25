@@ -16,4 +16,14 @@ const createQuiz = async (title: string, description: string | undefined) => {
   return quiz;
 };
 
-export { createQuiz };
+const getPublishedQuizzes = async () => {
+  const quizzes = await QuizModel.find({ isPublished: true }).exec();
+  return quizzes;
+};
+
+const getQuizById = async (quizId: string) => {
+  const quiz = await QuizModel.findById(quizId).exec();
+  return quiz;
+};
+
+export { createQuiz, getPublishedQuizzes, getQuizById };
