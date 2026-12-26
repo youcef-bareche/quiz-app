@@ -25,7 +25,36 @@ const getPublishedQuizzes = async () => {
 
 const getQuizById = async (quizId: string) => {
   const quiz = await QuizModel.findById(quizId).exec();
-  return quiz;
+  if (!quiz) {
+    return null;
+  }
+
+  const assignments = await QuizQuestionModel.find({ quizId })
+    .sort({ order: 1 })
+    .exec();
+  const questionIds = assignments.map(({ questionId }) => questionId);
+  const questions = questionIds.length > 0
+    ? await QuestionModel.find()
+        .where("_id")
+        .in(questionIds)
+        .select("-correctAnswer")
+        .exec()
+    : [];
+  const questionsById = new Map<string, (typeof questions)[number]>();
+  for (const question of questions) {
+    questionsById.set(question._id.toString(), question);
+  }
+  const orderedQuestions = assignments.flatMap((assignment) => {
+    const question = questionsById.get(assignment.questionId.toString());
+    if (!question) {
+      return [];
+    }
+
+    const { correctAnswer: _correctAnswer, ...questionData } = question.toObject();
+    return [{ ...questionData, order: assignment.order }];
+  });
+
+  return { quiz, questions: orderedQuestions };
 };
 
 const updateQuiz = async (

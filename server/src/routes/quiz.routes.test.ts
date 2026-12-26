@@ -55,13 +55,46 @@ test("GET /quizzes returns published quizzes", async () => {
 
 test("GET /quizzes/:quizId returns the matching quiz or 404 when missing", async () => {
   const originalFindById = QuizModel.findById;
+  const originalQuizQuestionFind = QuizQuestionModel.find;
+  const originalQuestionFind = QuestionModel.find;
   const quiz = new QuizModel({
     title: "Quiz by ID",
     createdBy: new Types.ObjectId(),
     isPublished: true,
   });
+  const assignments = [
+    new QuizQuestionModel({
+      quizId: quiz._id,
+      questionId: new Types.ObjectId("507f1f77bcf86cd799439014"),
+      order: 2,
+    }),
+    new QuizQuestionModel({
+      quizId: quiz._id,
+      questionId: new Types.ObjectId("507f1f77bcf86cd799439013"),
+      order: 0,
+    }),
+  ];
+  const questions = [
+    new QuestionModel({
+      _id: "507f1f77bcf86cd799439014",
+      text: "Later question",
+      options: ["A", "B", "C"].map((text) => ({ text })),
+      correctAnswer: new Types.ObjectId(),
+    }),
+    new QuestionModel({
+      _id: "507f1f77bcf86cd799439013",
+      text: "First question",
+      options: ["A", "B", "C"].map((text) => ({ text })),
+      correctAnswer: new Types.ObjectId(),
+    }),
+  ];
   let quizToFind: InstanceType<typeof QuizModel> | null = quiz;
   let requestedId: string | undefined;
+  let assignmentFilter: Record<string, unknown> | undefined;
+  let assignmentSort: Record<string, number> | undefined;
+  let questionField: string | undefined;
+  let questionIds: Types.ObjectId[] | undefined;
+  let questionProjection: string | undefined;
 
   Object.defineProperty(QuizModel, "findById", {
     configurable: true,
@@ -70,6 +103,37 @@ test("GET /quizzes/:quizId returns the matching quiz or 404 when missing", async
       requestedId = id;
       return { exec: async () => quizToFind };
     },
+  });
+  Object.defineProperty(QuizQuestionModel, "find", {
+    configurable: true,
+    writable: true,
+    value: (filter: Record<string, unknown>) => {
+      assignmentFilter = filter;
+      return {
+        sort: (sort: Record<string, number>) => {
+          assignmentSort = sort;
+          return { exec: async () => [...assignments].sort((a, b) => a.order - b.order) };
+        },
+      };
+    },
+  });
+  Object.defineProperty(QuestionModel, "find", {
+    configurable: true,
+    writable: true,
+    value: () => ({
+      where: (field: string) => ({
+        in: (ids: Types.ObjectId[]) => {
+          questionField = field;
+          questionIds = ids;
+          return {
+            select: (projection: string) => {
+              questionProjection = projection;
+              return { exec: async () => questions };
+            },
+          };
+        },
+      }),
+    }),
   });
 
   const app = express();
@@ -86,8 +150,31 @@ test("GET /quizzes/:quizId returns the matching quiz or 404 when missing", async
 
     assert.equal(response.status, 200);
     const responseBody = await response.json();
-    assert.equal(responseBody.title, "Quiz by ID");
+    assert.equal(responseBody.quiz.title, "Quiz by ID");
+    assert.deepEqual(
+      responseBody.questions.map(({ text, order }: { text: string; order: number }) => ({
+        text,
+        order,
+      })),
+      [
+        { text: "First question", order: 0 },
+        { text: "Later question", order: 2 },
+      ],
+    );
+    assert.ok(responseBody.questions.every(
+      (question: Record<string, unknown>) => !("correctAnswer" in question),
+    ));
     assert.equal(requestedId, "507f1f77bcf86cd799439011");
+    assert.deepEqual(assignmentFilter, { quizId: "507f1f77bcf86cd799439011" });
+    assert.deepEqual(assignmentSort, { order: 1 });
+    assert.equal(questionProjection, "-correctAnswer");
+    assert.equal(questionField, "_id");
+    assert.deepEqual(
+      questionIds,
+      [...assignments]
+        .sort((left, right) => left.order - right.order)
+        .map(({ questionId }) => questionId),
+    );
 
     quizToFind = null;
     const missingResponse = await fetch(url);
@@ -95,6 +182,8 @@ test("GET /quizzes/:quizId returns the matching quiz or 404 when missing", async
     assert.deepEqual(await missingResponse.json(), { message: "Quiz not found" });
   } finally {
     QuizModel.findById = originalFindById;
+    QuizQuestionModel.find = originalQuizQuestionFind;
+    QuestionModel.find = originalQuestionFind;
     server.closeAllConnections();
     await new Promise<void>((resolve, reject) => {
       server.close((error) => (error ? reject(error) : resolve()));
