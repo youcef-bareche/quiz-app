@@ -489,6 +489,141 @@ test("POST /quizzes/:quizId/questions assigns a question and shifts later orders
   }
 });
 
+test("DELETE /quizzes/:quizId/questions/:questionId removes only the quiz assignment", async () => {
+  const originalQuizExists = QuizModel.exists;
+  const originalFindOneAndDelete = QuizQuestionModel.findOneAndDelete;
+  const originalFind = QuizQuestionModel.find;
+  const originalAssignmentSave = QuizQuestionModel.prototype.save;
+  const originalQuestionFindByIdAndDelete = QuestionModel.findByIdAndDelete;
+  const quizId = "507f1f77bcf86cd799439011";
+  const questionId = "507f1f77bcf86cd799439012";
+  const assignment = new QuizQuestionModel({
+    quizId,
+    questionId,
+    order: 1,
+  });
+  const assignmentsAfterRemovedOrder = [
+    new QuizQuestionModel({
+      quizId,
+      questionId: new Types.ObjectId(),
+      order: 2,
+    }),
+    new QuizQuestionModel({
+      quizId,
+      questionId: new Types.ObjectId(),
+      order: 3,
+    }),
+  ];
+  const assignmentsToShift = new Set(assignmentsAfterRemovedOrder);
+  const savedAssignments: InstanceType<typeof QuizQuestionModel>[] = [];
+  let shiftFilter: Record<string, unknown> | undefined;
+  let shiftSort: Record<string, number> | undefined;
+  let findAssignmentCalled = false;
+  let assignmentExists = true;
+  let quizExists = true;
+  let questionDeleteCalled = false;
+
+  let assignmentFilter: Record<string, unknown> | undefined;
+
+  Object.defineProperty(QuizModel, "exists", {
+    configurable: true,
+    writable: true,
+    value: async () => quizExists,
+  });
+  Object.defineProperty(QuizQuestionModel, "findOneAndDelete", {
+    configurable: true,
+    writable: true,
+    value: (filter: Record<string, unknown>) => {
+      assignmentFilter = filter;
+      return { exec: async () => assignmentExists ? assignment : null };
+    },
+  });
+  Object.defineProperty(QuizQuestionModel, "find", {
+    configurable: true,
+    writable: true,
+    value: (filter: Record<string, unknown>) => {
+      findAssignmentCalled = true;
+      shiftFilter = filter;
+      return {
+        sort: (sort: Record<string, number>) => {
+          shiftSort = sort;
+          return { exec: async () => assignmentsAfterRemovedOrder };
+        },
+      };
+    },
+  });
+  QuizQuestionModel.prototype.save = async function () {
+    savedAssignments.push(this);
+    return this;
+  };
+  Object.defineProperty(QuestionModel, "findByIdAndDelete", {
+    configurable: true,
+    writable: true,
+    value: async () => {
+      questionDeleteCalled = true;
+      return null;
+    },
+  });
+
+  const app = express();
+  app.use("/api", quizRouter);
+  const server = app.listen(0);
+
+  try {
+    await new Promise<void>((resolve) => server.once("listening", resolve));
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const url = `http://127.0.0.1:${address.port}/api/quizzes/${quizId}/questions/${questionId}`;
+
+    const response = await fetch(url, { method: "DELETE" });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+      message: "Question removed from quiz successfully",
+    });
+    assert.deepEqual(assignmentFilter, { quizId, questionId });
+    assert.deepEqual(shiftFilter, { quizId, order: { $gt: 1 } });
+    assert.deepEqual(shiftSort, { order: 1 });
+    assert.deepEqual(
+      assignmentsAfterRemovedOrder.map(({ order }) => order),
+      [1, 2],
+    );
+    assert.equal(savedAssignments.filter((saved) =>
+      assignmentsToShift.has(saved)
+    ).length, 2);
+    assert.equal(questionDeleteCalled, false);
+
+    assignmentExists = false;
+    findAssignmentCalled = false;
+    const missingAssignmentResponse = await fetch(url, { method: "DELETE" });
+    assert.equal(missingAssignmentResponse.status, 404);
+    assert.deepEqual(await missingAssignmentResponse.json(), {
+      message: "Question is not assigned to this quiz",
+    });
+    assert.equal(findAssignmentCalled, false);
+
+    quizExists = false;
+    const missingQuizResponse = await fetch(url, { method: "DELETE" });
+    assert.equal(missingQuizResponse.status, 404);
+    assert.deepEqual(await missingQuizResponse.json(), { message: "Quiz not found" });
+
+    const invalidIdResponse = await fetch(
+      `http://127.0.0.1:${address.port}/api/quizzes/invalid/questions/${questionId}`,
+      { method: "DELETE" },
+    );
+    assert.equal(invalidIdResponse.status, 400);
+  } finally {
+    QuizModel.exists = originalQuizExists;
+    QuizQuestionModel.findOneAndDelete = originalFindOneAndDelete;
+    QuizQuestionModel.find = originalFind;
+    QuizQuestionModel.prototype.save = originalAssignmentSave;
+    QuestionModel.findByIdAndDelete = originalQuestionFindByIdAndDelete;
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+    });
+  }
+});
+
 test("POST /questions creates a standalone question using the correct option index", async () => {
   const originalQuestionSave = QuestionModel.prototype.save;
   let savedQuestion: InstanceType<typeof QuestionModel> | undefined;

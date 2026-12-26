@@ -14,6 +14,7 @@ import {
   deleteQuiz,
   setQuizPublished,
   assignQuestionToQuiz,
+  removeQuestionFromQuiz,
 } from "../services/quiz.service.js";
 
 export const postQuiz = async (req: Request<{}, {}, Quiz>, res: Response) => {
@@ -141,5 +142,35 @@ export const postQuizQuestion = async (
   res.status(201).json({
     message: "Question assigned to quiz successfully",
     quizQuestion: result.quizQuestion,
+  });
+};
+
+export const deleteQuizQuestion = async (
+  req: Request<{ quizId: string; questionId: string }>,
+  res: Response,
+) => {
+  const quizIdResult = quizIdValidator.safeParse(req.params.quizId);
+  const questionIdResult = quizIdValidator.safeParse(req.params.questionId);
+  if (!quizIdResult.success || !questionIdResult.success) {
+    res.status(400).json({ message: "Invalid quiz or question ID" });
+    return;
+  }
+
+  const result = await removeQuestionFromQuiz(
+    quizIdResult.data,
+    questionIdResult.data,
+  );
+
+  if (result.status === "quiz-not-found") {
+    res.status(404).json({ message: "Quiz not found" });
+    return;
+  }
+  if (result.status === "assignment-not-found") {
+    res.status(404).json({ message: "Question is not assigned to this quiz" });
+    return;
+  }
+
+  res.status(200).json({
+    message: "Question removed from quiz successfully",
   });
 };

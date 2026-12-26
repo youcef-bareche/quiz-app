@@ -91,6 +91,35 @@ const assignQuestionToQuiz = async (
   return { status: "assigned" as const, quizQuestion };
 };
 
+const removeQuestionFromQuiz = async (quizId: string, questionId: string) => {
+  if (!(await QuizModel.exists({ _id: quizId }))) {
+    return { status: "quiz-not-found" as const };
+  }
+
+  const quizQuestion = await QuizQuestionModel.findOneAndDelete({
+    quizId,
+    questionId,
+  }).exec();
+
+  if (!quizQuestion) {
+    return { status: "assignment-not-found" as const };
+  }
+
+  const assignmentsToShift = await QuizQuestionModel.find({
+    quizId,
+    order: { $gt: quizQuestion.order },
+  })
+    .sort({ order: 1 })
+    .exec();
+
+  for (const assignment of assignmentsToShift) {
+    assignment.order -= 1;
+    await assignment.save();
+  }
+
+  return { status: "removed" as const };
+};
+
 export {
   createQuiz,
   getPublishedQuizzes,
@@ -99,4 +128,5 @@ export {
   deleteQuiz,
   setQuizPublished,
   assignQuestionToQuiz,
+  removeQuestionFromQuiz,
 };
