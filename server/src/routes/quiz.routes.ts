@@ -6,6 +6,7 @@ import {
   putQuiz,
   deleteQuizById,
   patchQuizPublication,
+  postQuizQuestion,
 } from "../controllers/quiz.controller.js";
 import {
   deleteQuestionById,
@@ -18,6 +19,7 @@ import quizValidator, {
   updateQuizValidator,
 } from "../validators/quiz.validator.js";
 import questionValidator, { updateQuestionValidator } from "../validators/question.validator.js";
+import { quizQuestionAssignmentValidator } from "../validators/quiz-question.validator.js";
 
 export const quizRouter = Router();
 
@@ -30,6 +32,11 @@ quizRouter.patch(
   "/quizzes/:quizId/publication",
   validateBody(quizPublicationValidator),
   patchQuizPublication,
+);
+quizRouter.post(
+  "/quizzes/:quizId/questions",
+  validateBody(quizQuestionAssignmentValidator),
+  postQuizQuestion,
 );
 quizRouter.post("/questions", validateBody(questionValidator), postQuestion);
 quizRouter.put("/questions/:questionId", validateBody(updateQuestionValidator), putQuestion);

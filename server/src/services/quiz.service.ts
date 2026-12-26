@@ -1,4 +1,6 @@
 import { Types } from "mongoose";
+import { QuestionModel } from "../models/question.model.js";
+import { QuizQuestionModel } from "../models/quiz-question.model.js";
 import { QuizModel } from "../models/quiz.model.js";
 
 const PLACEHOLDER_CREATED_BY = new Types.ObjectId("000000000000000000000001");
@@ -56,6 +58,39 @@ const setQuizPublished = async (quizId: string, isPublished: boolean) => {
   return quiz;
 };
 
+const assignQuestionToQuiz = async (
+  quizId: string,
+  questionId: string,
+  order: number,
+) => {
+  if (!(await QuizModel.exists({ _id: quizId }))) {
+    return { status: "quiz-not-found" as const };
+  }
+  if (!(await QuestionModel.exists({ _id: questionId }))) {
+    return { status: "question-not-found" as const };
+  }
+  if (await QuizQuestionModel.findOne({ quizId, questionId }).exec()) {
+    return { status: "already-assigned" as const };
+  }
+
+  const assignmentsToShift = await QuizQuestionModel.find({
+    quizId,
+    order: { $gte: order },
+  })
+    .sort({ order: -1 })
+    .exec();
+
+  for (const assignment of assignmentsToShift) {
+    assignment.order += 1;
+    await assignment.save();
+  }
+
+  const quizQuestion = new QuizQuestionModel({ quizId, questionId, order });
+  await quizQuestion.save();
+
+  return { status: "assigned" as const, quizQuestion };
+};
+
 export {
   createQuiz,
   getPublishedQuizzes,
@@ -63,4 +98,5 @@ export {
   updateQuiz,
   deleteQuiz,
   setQuizPublished,
+  assignQuestionToQuiz,
 };

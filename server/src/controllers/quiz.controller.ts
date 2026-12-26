@@ -5,6 +5,7 @@ import {
   type Quiz,
   type UpdateQuizInput,
 } from "../validators/quiz.validator.js";
+import type { QuizQuestionAssignmentInput } from "../validators/quiz-question.validator.js";
 import {
   createQuiz,
   getPublishedQuizzes,
@@ -12,6 +13,7 @@ import {
   updateQuiz,
   deleteQuiz,
   setQuizPublished,
+  assignQuestionToQuiz,
 } from "../services/quiz.service.js";
 
 export const postQuiz = async (req: Request<{}, {}, Quiz>, res: Response) => {
@@ -105,5 +107,39 @@ export const patchQuizPublication = async (
       ? "Quiz published successfully"
       : "Quiz unpublished successfully",
     quiz,
+  });
+};
+
+export const postQuizQuestion = async (
+  req: Request<{ quizId: string }, {}, QuizQuestionAssignmentInput>,
+  res: Response,
+) => {
+  const quizIdResult = quizIdValidator.safeParse(req.params.quizId);
+  if (!quizIdResult.success) {
+    res.status(400).json({ message: "Invalid quiz ID" });
+    return;
+  }
+
+  const result = await assignQuestionToQuiz(
+    quizIdResult.data,
+    req.body.questionId,
+    req.body.order,
+  );
+
+  if (result.status === "quiz-not-found" || result.status === "question-not-found") {
+    res.status(404).json({
+      message: result.status === "quiz-not-found" ? "Quiz not found" : "Question not found",
+    });
+    return;
+  }
+
+  if (result.status === "already-assigned") {
+    res.status(409).json({ message: "Question is already assigned to this quiz" });
+    return;
+  }
+
+  res.status(201).json({
+    message: "Question assigned to quiz successfully",
+    quizQuestion: result.quizQuestion,
   });
 };

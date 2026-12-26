@@ -4,6 +4,7 @@ import express from "express";
 import { Types } from "mongoose";
 import { QuizModel } from "../models/quiz.model.js";
 import { QuestionModel } from "../models/question.model.js";
+import { QuizQuestionModel } from "../models/quiz-question.model.js";
 import { quizRouter } from "./quiz.routes.js";
 
 test("GET /quizzes returns published quizzes", async () => {
@@ -367,6 +368,120 @@ test("PATCH /quizzes/:quizId/publication publishes and unpublishes a quiz", asyn
   } finally {
     QuizModel.findById = originalFindById;
     QuizModel.prototype.save = originalSave;
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+    });
+  }
+});
+
+test("POST /quizzes/:quizId/questions assigns a question and shifts later orders", async () => {
+  const originalQuizExists = QuizModel.exists;
+  const originalQuestionExists = QuestionModel.exists;
+  const originalFindOne = QuizQuestionModel.findOne;
+  const originalFind = QuizQuestionModel.find;
+  const originalSave = QuizQuestionModel.prototype.save;
+
+  const quizId = "507f1f77bcf86cd799439011";
+  const questionId = "507f1f77bcf86cd799439012";
+  const assignments = [
+    new QuizQuestionModel({
+      quizId,
+      questionId: new Types.ObjectId(),
+      order: 2,
+    }),
+    new QuizQuestionModel({
+      quizId,
+      questionId: new Types.ObjectId(),
+      order: 1,
+    }),
+  ];
+  const existingAssignmentIds = new Set(assignments);
+  let quizExists = true;
+  let questionExists = true;
+  let alreadyAssigned = false;
+  const savedAssignments: InstanceType<typeof QuizQuestionModel>[] = [];
+
+  Object.defineProperty(QuizModel, "exists", {
+    configurable: true,
+    writable: true,
+    value: async () => quizExists,
+  });
+  Object.defineProperty(QuestionModel, "exists", {
+    configurable: true,
+    writable: true,
+    value: async () => questionExists,
+  });
+  Object.defineProperty(QuizQuestionModel, "findOne", {
+    configurable: true,
+    writable: true,
+    value: () => ({ exec: async () => alreadyAssigned ? assignments[0] : null }),
+  });
+  Object.defineProperty(QuizQuestionModel, "find", {
+    configurable: true,
+    writable: true,
+    value: () => ({
+      sort: () => ({ exec: async () => assignments }),
+    }),
+  });
+  QuizQuestionModel.prototype.save = async function () {
+    savedAssignments.push(this);
+    return this;
+  };
+
+  const app = express();
+  app.use(express.json());
+  app.use("/api", quizRouter);
+  const server = app.listen(0);
+
+  try {
+    await new Promise<void>((resolve) => server.once("listening", resolve));
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const url = `http://127.0.0.1:${address.port}/api/quizzes/${quizId}/questions`;
+    const requestOptions = {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ questionId, order: 1 }),
+    };
+
+    const response = await fetch(url, requestOptions);
+    assert.equal(response.status, 201);
+    const responseBody = await response.json();
+    assert.equal(responseBody.message, "Question assigned to quiz successfully");
+    assert.equal(responseBody.quizQuestion.questionId, questionId);
+    assert.equal(responseBody.quizQuestion.order, 1);
+    assert.deepEqual(assignments.map((assignment) => assignment.order), [3, 2]);
+    assert.equal(savedAssignments.filter((assignment) =>
+      existingAssignmentIds.has(assignment)
+    ).length, 2);
+
+    alreadyAssigned = true;
+    const duplicateResponse = await fetch(url, requestOptions);
+    assert.equal(duplicateResponse.status, 409);
+
+    quizExists = false;
+    const missingQuizResponse = await fetch(url, requestOptions);
+    assert.equal(missingQuizResponse.status, 404);
+    assert.deepEqual(await missingQuizResponse.json(), { message: "Quiz not found" });
+
+    quizExists = true;
+    questionExists = false;
+    const missingQuestionResponse = await fetch(url, requestOptions);
+    assert.equal(missingQuestionResponse.status, 404);
+    assert.deepEqual(await missingQuestionResponse.json(), { message: "Question not found" });
+
+    const invalidOrderResponse = await fetch(url, {
+      ...requestOptions,
+      body: JSON.stringify({ questionId, order: -1 }),
+    });
+    assert.equal(invalidOrderResponse.status, 400);
+  } finally {
+    QuizModel.exists = originalQuizExists;
+    QuestionModel.exists = originalQuestionExists;
+    QuizQuestionModel.findOne = originalFindOne;
+    QuizQuestionModel.find = originalFind;
+    QuizQuestionModel.prototype.save = originalSave;
     server.closeAllConnections();
     await new Promise<void>((resolve, reject) => {
       server.close((error) => (error ? reject(error) : resolve()));
