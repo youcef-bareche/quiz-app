@@ -120,6 +120,59 @@ const removeQuestionFromQuiz = async (quizId: string, questionId: string) => {
   return { status: "removed" as const };
 };
 
+const updateQuestionOrder = async (
+  quizId: string,
+  questionId: string,
+  newOrder: number,
+) => {
+  if (!(await QuizModel.exists({ _id: quizId }))) {
+    return { status: "quiz-not-found" as const };
+  }
+
+  const assignment = await QuizQuestionModel.findOne({
+    quizId,
+    questionId,
+  }).exec();
+  if (!assignment) {
+    return { status: "assignment-not-found" as const };
+  }
+
+  if (assignment.order === newOrder) {
+    return { status: "updated" as const, quizQuestion: assignment };
+  }
+
+  const assignments = await QuizQuestionModel.find({ quizId })
+    .sort({ order: 1 })
+    .exec();
+  const previousOrder = assignment.order;
+  const temporaryOrder = Math.max(...assignments.map(({ order }) => order)) + 1;
+
+  assignment.order = temporaryOrder;
+  await assignment.save();
+
+  const assignmentsToShift = assignments
+    .filter((item) => !item._id.equals(assignment._id) && (
+      newOrder < previousOrder
+        ? item.order >= newOrder && item.order < previousOrder
+        : item.order > previousOrder && item.order <= newOrder
+    ))
+    .sort((left, right) =>
+      newOrder < previousOrder
+        ? right.order - left.order
+        : left.order - right.order
+    );
+
+  for (const item of assignmentsToShift) {
+    item.order += newOrder < previousOrder ? 1 : -1;
+    await item.save();
+  }
+
+  assignment.order = newOrder;
+  await assignment.save();
+
+  return { status: "updated" as const, quizQuestion: assignment };
+};
+
 export {
   createQuiz,
   getPublishedQuizzes,
@@ -129,4 +182,5 @@ export {
   setQuizPublished,
   assignQuestionToQuiz,
   removeQuestionFromQuiz,
+  updateQuestionOrder,
 };

@@ -5,7 +5,10 @@ import {
   type Quiz,
   type UpdateQuizInput,
 } from "../validators/quiz.validator.js";
-import type { QuizQuestionAssignmentInput } from "../validators/quiz-question.validator.js";
+import type {
+  QuizQuestionAssignmentInput,
+  QuizQuestionOrderInput,
+} from "../validators/quiz-question.validator.js";
 import {
   createQuiz,
   getPublishedQuizzes,
@@ -15,6 +18,7 @@ import {
   setQuizPublished,
   assignQuestionToQuiz,
   removeQuestionFromQuiz,
+  updateQuestionOrder,
 } from "../services/quiz.service.js";
 
 export const postQuiz = async (req: Request<{}, {}, Quiz>, res: Response) => {
@@ -172,5 +176,41 @@ export const deleteQuizQuestion = async (
 
   res.status(200).json({
     message: "Question removed from quiz successfully",
+  });
+};
+
+export const patchQuizQuestionOrder = async (
+  req: Request<
+    { quizId: string; questionId: string },
+    {},
+    QuizQuestionOrderInput
+  >,
+  res: Response,
+) => {
+  const quizIdResult = quizIdValidator.safeParse(req.params.quizId);
+  const questionIdResult = quizIdValidator.safeParse(req.params.questionId);
+  if (!quizIdResult.success || !questionIdResult.success) {
+    res.status(400).json({ message: "Invalid quiz or question ID" });
+    return;
+  }
+
+  const result = await updateQuestionOrder(
+    quizIdResult.data,
+    questionIdResult.data,
+    req.body.order,
+  );
+
+  if (result.status === "quiz-not-found") {
+    res.status(404).json({ message: "Quiz not found" });
+    return;
+  }
+  if (result.status === "assignment-not-found") {
+    res.status(404).json({ message: "Question is not assigned to this quiz" });
+    return;
+  }
+
+  res.status(200).json({
+    message: "Question order updated successfully",
+    quizQuestion: result.quizQuestion,
   });
 };

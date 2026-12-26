@@ -624,6 +624,134 @@ test("DELETE /quizzes/:quizId/questions/:questionId removes only the quiz assign
   }
 });
 
+test("PATCH /quizzes/:quizId/questions/:questionId reorders the assignment", async () => {
+  const originalQuizExists = QuizModel.exists;
+  const originalFindOne = QuizQuestionModel.findOne;
+  const originalFind = QuizQuestionModel.find;
+  const originalSave = QuizQuestionModel.prototype.save;
+  const quizId = "507f1f77bcf86cd799439011";
+  const questionId = "507f1f77bcf86cd799439012";
+  const assignments = Array.from({ length: 4 }, (_, order) =>
+    new QuizQuestionModel({
+      quizId,
+      questionId: order === 3 ? questionId : new Types.ObjectId(),
+      order,
+    })
+  );
+  const storedTargetAssignment = assignments[3];
+  const targetAssignment = new QuizQuestionModel({
+    _id: storedTargetAssignment._id,
+    quizId,
+    questionId,
+    order: storedTargetAssignment.order,
+  });
+  let quizExists = true;
+  let assignmentExists = true;
+
+  Object.defineProperty(QuizModel, "exists", {
+    configurable: true,
+    writable: true,
+    value: async () => quizExists,
+  });
+  Object.defineProperty(QuizQuestionModel, "findOne", {
+    configurable: true,
+    writable: true,
+    value: () => ({ exec: async () => assignmentExists ? targetAssignment : null }),
+  });
+  Object.defineProperty(QuizQuestionModel, "find", {
+    configurable: true,
+    writable: true,
+    value: () => ({
+      sort: () => ({
+        exec: async () => [...assignments].sort((left, right) => left.order - right.order),
+      }),
+    }),
+  });
+  QuizQuestionModel.prototype.save = async function () {
+    const storedAssignment = assignments.find((item) =>
+      item._id.equals(this._id)
+    );
+    if (storedAssignment) {
+      storedAssignment.order = this.order;
+    }
+    assert.equal(
+      new Set(assignments.map(({ order }) => order)).size,
+      assignments.length,
+      "assignment orders remain unique during reordering",
+    );
+    return this;
+  };
+
+  const app = express();
+  app.use(express.json());
+  app.use("/api", quizRouter);
+  const server = app.listen(0);
+
+  try {
+    await new Promise<void>((resolve) => server.once("listening", resolve));
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const url = `http://127.0.0.1:${address.port}/api/quizzes/${quizId}/questions/${questionId}`;
+
+    const moveEarlierResponse = await fetch(url, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ order: 1 }),
+    });
+    assert.equal(moveEarlierResponse.status, 200);
+    const moveEarlierBody = await moveEarlierResponse.json();
+    assert.equal(moveEarlierBody.message, "Question order updated successfully");
+    assert.equal(moveEarlierBody.quizQuestion.order, 1);
+    assert.deepEqual(assignments.map(({ order }) => order), [0, 2, 3, 1]);
+
+    const moveLaterResponse = await fetch(url, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ order: 3 }),
+    });
+    assert.equal(moveLaterResponse.status, 200);
+    const moveLaterBody = await moveLaterResponse.json();
+    assert.equal(moveLaterBody.quizQuestion.order, 3);
+    assert.deepEqual(assignments.map(({ order }) => order), [0, 1, 2, 3]);
+
+    const invalidOrderResponse = await fetch(url, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ order: 1.5 }),
+    });
+    assert.equal(invalidOrderResponse.status, 400);
+
+    assignmentExists = false;
+    const missingAssignmentResponse = await fetch(url, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ order: 1 }),
+    });
+    assert.equal(missingAssignmentResponse.status, 404);
+    assert.deepEqual(await missingAssignmentResponse.json(), {
+      message: "Question is not assigned to this quiz",
+    });
+
+    quizExists = false;
+    const missingQuizResponse = await fetch(url, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ order: 1 }),
+    });
+    assert.equal(missingQuizResponse.status, 404);
+    assert.deepEqual(await missingQuizResponse.json(), { message: "Quiz not found" });
+  } finally {
+    QuizModel.exists = originalQuizExists;
+    QuizQuestionModel.findOne = originalFindOne;
+    QuizQuestionModel.find = originalFind;
+    QuizQuestionModel.prototype.save = originalSave;
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+    });
+  }
+});
+
 test("POST /questions creates a standalone question using the correct option index", async () => {
   const originalQuestionSave = QuestionModel.prototype.save;
   let savedQuestion: InstanceType<typeof QuestionModel> | undefined;
