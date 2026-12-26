@@ -560,11 +560,27 @@ test("POST /quizzes/:quizId/questions assigns a question and shifts later orders
     assert.equal(missingQuestionResponse.status, 404);
     assert.deepEqual(await missingQuestionResponse.json(), { message: "Question not found" });
 
+    questionExists = true;
     const invalidOrderResponse = await fetch(url, {
       ...requestOptions,
       body: JSON.stringify({ questionId, order: -1 }),
     });
     assert.equal(invalidOrderResponse.status, 400);
+
+    const fractionalOrderResponse = await fetch(url, {
+      ...requestOptions,
+      body: JSON.stringify({ questionId, order: 1.5 }),
+    });
+    assert.equal(fractionalOrderResponse.status, 400);
+
+    alreadyAssigned = false;
+    const savesBeforeOutOfRangeRequest = savedAssignments.length;
+    const outOfRangeResponse = await fetch(url, {
+      ...requestOptions,
+      body: JSON.stringify({ questionId, order: 3 }),
+    });
+    assert.equal(outOfRangeResponse.status, 400);
+    assert.equal(savedAssignments.length, savesBeforeOutOfRangeRequest);
   } finally {
     QuizModel.exists = originalQuizExists;
     QuestionModel.exists = originalQuestionExists;
@@ -802,6 +818,15 @@ test("PATCH /quizzes/:quizId/questions/:questionId reorders the assignment", asy
     const moveLaterBody = await moveLaterResponse.json();
     assert.equal(moveLaterBody.quizQuestion.order, 3);
     assert.deepEqual(assignments.map(({ order }) => order), [0, 1, 2, 3]);
+
+    const savesBeforeOutOfRangeRequest = assignments.map(({ order }) => order);
+    const outOfRangeResponse = await fetch(url, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ order: 4 }),
+    });
+    assert.equal(outOfRangeResponse.status, 400);
+    assert.deepEqual(assignments.map(({ order }) => order), savesBeforeOutOfRangeRequest);
 
     const invalidOrderResponse = await fetch(url, {
       method: "PATCH",

@@ -102,13 +102,16 @@ const assignQuestionToQuiz = async (
     return { status: "already-assigned" as const };
   }
 
-  const assignmentsToShift = await QuizQuestionModel.find({
-    quizId,
-    order: { $gte: order },
-  })
+  const assignments = await QuizQuestionModel.find({ quizId })
     .sort({ order: -1 })
     .exec();
+  if (order > assignments.length) {
+    return { status: "invalid-order" as const };
+  }
 
+  const assignmentsToShift = assignments.filter(
+    (assignment) => assignment.order >= order,
+  );
   for (const assignment of assignmentsToShift) {
     assignment.order += 1;
     await assignment.save();
@@ -166,13 +169,17 @@ const updateQuestionOrder = async (
     return { status: "assignment-not-found" as const };
   }
 
+  const assignments = await QuizQuestionModel.find({ quizId })
+    .sort({ order: 1 })
+    .exec();
+  if (newOrder >= assignments.length) {
+    return { status: "invalid-order" as const };
+  }
+
   if (assignment.order === newOrder) {
     return { status: "updated" as const, quizQuestion: assignment };
   }
 
-  const assignments = await QuizQuestionModel.find({ quizId })
-    .sort({ order: 1 })
-    .exec();
   const previousOrder = assignment.order;
   const temporaryOrder = Math.max(...assignments.map(({ order }) => order)) + 1;
 

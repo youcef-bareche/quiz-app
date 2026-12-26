@@ -142,6 +142,10 @@ export const postQuizQuestion = async (
     res.status(409).json({ message: "Question is already assigned to this quiz" });
     return;
   }
+  if (result.status === "invalid-order") {
+    res.status(400).json({ message: "Order must be between 0 and the quiz question count" });
+    return;
+  }
 
   res.status(201).json({
     message: "Question assigned to quiz successfully",
@@ -206,6 +210,10 @@ export const patchQuizQuestionOrder = async (
   }
   if (result.status === "assignment-not-found") {
     res.status(404).json({ message: "Question is not assigned to this quiz" });
+    return;
+  }
+  if (result.status === "invalid-order") {
+    res.status(400).json({ message: "Order must be within the quiz question positions" });
     return;
   }
 
