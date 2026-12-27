@@ -1,6 +1,7 @@
 import bcrypt from "bcrypt";
 import { scrypt, timingSafeEqual } from "node:crypto";
 import jwt from "jsonwebtoken";
+import { getJwtSecret } from "../config/jwt.js";
 import { UserModel } from "../models/user.model.js";
 import type { LoginInput, RegisterInput } from "../validators/auth.validator.js";
 
@@ -65,15 +66,6 @@ function verifyLegacyScryptHash(password: string, hash: string): Promise<boolean
       resolve(timingSafeEqual(derivedKey, expectedKey));
     });
   });
-}
-
-function getJwtSecret(): string {
-  const secret = process.env.JWT_SECRET;
-  if (!secret || secret.length < 32) {
-    throw new Error("JWT_SECRET must be at least 32 characters long");
-  }
-
-  return secret;
 }
 
 export async function loginUser(input: LoginInput) {
