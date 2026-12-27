@@ -25,6 +25,7 @@ import {
   submitQuizAnswer,
   completeQuizSession,
   getAttemptsForUser,
+  getAttemptById,
 } from "../services/quiz.service.js";
 
 export const postQuiz = async (req: Request<{}, {}, Quiz>, res: Response) => {
@@ -58,6 +59,53 @@ export const getMyAttempts = async (req: Request, res: Response) => {
       creationDate: attempt.creationDate,
     })),
   );
+};
+
+export const getAttempt = async (
+  req: Request<{ attemptId: string }>,
+  res: Response,
+) => {
+  if (!req.user) {
+    res.status(401).json({ message: "Unauthorized" });
+    return;
+  }
+
+  const attemptIdResult = quizIdValidator.safeParse(req.params.attemptId);
+  if (!attemptIdResult.success) {
+    res.status(400).json({ message: "Invalid attempt ID" });
+    return;
+  }
+
+  const attempt = await getAttemptById(
+    attemptIdResult.data,
+    new Types.ObjectId(req.user.id),
+  );
+  if (!attempt) {
+    res.status(404).json({ message: "Attempt not found" });
+    return;
+  }
+
+  res.status(200).json({
+    attemptId: attempt._id.toString(),
+    quizId: attempt.quiz.toString(),
+    score: attempt.correctAnswers,
+    totalQuestions: attempt.totalQuestions,
+    percentage: attempt.percentage,
+    creationDate: attempt.creationDate,
+    answers: attempt.answers.map((answer) => ({
+      questionId: answer.question.toString(),
+      questionSnapshot: {
+        text: answer.questionSnapshot.text,
+        options: answer.questionSnapshot.options.map((option) => ({
+          optionId: option.optionId.toString(),
+          text: option.text,
+        })),
+        correctAnswer: answer.questionSnapshot.correctAnswer.toString(),
+      },
+      selectedOption: answer.selectedOption.toString(),
+      isCorrect: answer.isCorrect,
+    })),
+  });
 };
 
 export const getQuiz = async (req: Request<{ quizId: string }>, res: Response) => {

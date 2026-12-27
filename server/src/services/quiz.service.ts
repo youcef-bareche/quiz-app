@@ -32,6 +32,13 @@ const getAttemptsForUser = async (userId: Types.ObjectId) =>
     .select("quiz correctAnswers totalQuestions percentage creationDate -_id")
     .exec();
 
+const getAttemptById = async (attemptId: string, userId: Types.ObjectId) =>
+  AttemptModel.findOne()
+    .where("_id", attemptId)
+    .where("user", userId)
+    .select("quiz correctAnswers totalQuestions percentage creationDate answers")
+    .exec();
+
 const getQuizById = async (quizId: string) => {
   const quiz = await QuizModel.findById(quizId).exec();
   if (!quiz) {
@@ -516,6 +523,7 @@ export {
   createQuiz,
   getPublishedQuizzes,
   getAttemptsForUser,
+  getAttemptById,
   getQuizById,
   updateQuiz,
   deleteQuiz,

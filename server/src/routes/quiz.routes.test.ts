@@ -95,6 +95,7 @@ test("GET /attempts/me requires authentication and returns the user's attempts n
   let queriedUserId: string | undefined;
   let sortOptions: { creationDate: number } | undefined;
   let selection: string | undefined;
+  let noAttempts = false;
 
   Object.defineProperty(AttemptModel, "find", {
     configurable: true,
@@ -110,8 +111,9 @@ test("GET /attempts/me requires authentication and returns the user's attempts n
               select: (fields: string) => {
                 selection = fields;
                 return {
-                  exec: async () =>
-                    attempts
+                  exec: async () => noAttempts
+                    ? []
+                    : attempts
                       .filter((attempt) => attempt.user.equals(userId))
                       .sort((first, second) =>
                         second.creationDate.getTime() - first.creationDate.getTime()
@@ -164,8 +166,175 @@ test("GET /attempts/me requires authentication and returns the user's attempts n
       selection,
       "quiz correctAnswers totalQuestions percentage creationDate -_id",
     );
+
+    noAttempts = true;
+    const emptyResponse = await fetch(url);
+    assert.equal(emptyResponse.status, 200);
+    assert.deepEqual(await emptyResponse.json(), []);
   } finally {
     AttemptModel.find = originalAttemptFind;
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+    });
+  }
+});
+
+test("GET /attempts/:attemptId validates IDs and returns full details only to the owner", async () => {
+  const originalAttemptFindOne = AttemptModel.findOne;
+  const ownedAttemptId = new Types.ObjectId().toString();
+  const foreignAttemptId = new Types.ObjectId().toString();
+  const missingAttemptId = new Types.ObjectId().toString();
+  const otherUserId = new Types.ObjectId();
+  const questionId = new Types.ObjectId();
+  const optionId = new Types.ObjectId();
+  const creationDate = new Date("2025-03-01T10:00:00.000Z");
+  const currentQuestion = {
+    text: "Question snapshot",
+    options: [{ optionId, text: "Option snapshot" }],
+    correctAnswer: optionId,
+  };
+  const makeAttempt = (attemptId: string, userId: Types.ObjectId) => {
+    const attempt = new AttemptModel({
+      _id: attemptId,
+      session: new Types.ObjectId(),
+      user: userId,
+      quiz: new Types.ObjectId(),
+      answers: [
+        {
+          question: questionId,
+          questionSnapshot: {
+            text: currentQuestion.text,
+            options: currentQuestion.options.map((option) => ({ ...option })),
+            correctAnswer: currentQuestion.correctAnswer,
+          },
+          selectedOption: optionId,
+          isCorrect: true,
+        },
+      ],
+      correctAnswers: 1,
+      totalQuestions: 1,
+      percentage: 100,
+    });
+    attempt.set("creationDate", creationDate);
+    return attempt;
+  };
+  const ownedAttempt = makeAttempt(
+    ownedAttemptId,
+    new Types.ObjectId(adminUser.id),
+  );
+  currentQuestion.text = "Edited question text";
+  currentQuestion.options[0].text = "Edited option text";
+  const foreignAttempt = makeAttempt(foreignAttemptId, otherUserId);
+  const attempts = new Map([
+    [ownedAttemptId, ownedAttempt],
+    [foreignAttemptId, foreignAttempt],
+  ]);
+  const queriedAttemptFilters: { attemptId: string; userId: string }[] = [];
+
+  Object.defineProperty(AttemptModel, "findOne", {
+    configurable: true,
+    writable: true,
+    value: () => ({
+      where: (idField: string, attemptId: string) => {
+        assert.equal(idField, "_id");
+        return {
+          where: (userField: string, userId: Types.ObjectId) => {
+            assert.equal(userField, "user");
+            queriedAttemptFilters.push({
+              attemptId,
+              userId: userId.toString(),
+            });
+            return {
+              select: (fields: string) => {
+                assert.equal(
+                  fields,
+                  "quiz correctAnswers totalQuestions percentage creationDate answers",
+                );
+                return {
+                  exec: async () => {
+                    const attempt = attempts.get(attemptId);
+                    return attempt?.user.equals(userId) ? attempt : null;
+                  },
+                };
+              },
+            };
+          },
+        };
+      },
+    }),
+  });
+
+  const app = makeAdminApp();
+  const server = app.listen(0);
+
+  try {
+    await new Promise<void>((resolve) => server.once("listening", resolve));
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const url = `http://127.0.0.1:${address.port}/api/attempts`;
+
+    const unauthorizedResponse = await fetch(`${url}/${ownedAttemptId}`, {
+      headers: { "x-test-anonymous": "true" },
+    });
+    assert.equal(unauthorizedResponse.status, 401);
+    assert.deepEqual(queriedAttemptFilters, []);
+
+    const invalidIdResponse = await fetch(`${url}/not-an-object-id`);
+    assert.equal(invalidIdResponse.status, 400);
+    assert.deepEqual(queriedAttemptFilters, []);
+
+    const missingAttemptResponse = await fetch(`${url}/${missingAttemptId}`);
+    assert.equal(missingAttemptResponse.status, 404);
+
+    const foreignAttemptResponse = await fetch(`${url}/${foreignAttemptId}`);
+    assert.equal(foreignAttemptResponse.status, 404);
+
+    const response = await fetch(`${url}/${ownedAttemptId}`);
+    assert.equal(response.status, 200);
+    const responseBody = await response.json() as {
+      attemptId: string;
+      quizId: string;
+      score: number;
+      totalQuestions: number;
+      percentage: number;
+      creationDate: string;
+      answers: {
+        questionId: string;
+        questionSnapshot: {
+          text: string;
+          options: { optionId: string; text: string }[];
+          correctAnswer: string;
+        };
+        selectedOption: string;
+        isCorrect: boolean;
+      }[];
+    };
+    assert.equal(responseBody.attemptId, ownedAttemptId);
+    assert.equal(responseBody.quizId, ownedAttempt.quiz.toString());
+    assert.equal(responseBody.score, 1);
+    assert.equal(responseBody.totalQuestions, 1);
+    assert.equal(responseBody.percentage, 100);
+    assert.equal(responseBody.creationDate, creationDate.toISOString());
+    assert.deepEqual(responseBody.answers, [
+      {
+        questionId: questionId.toString(),
+        questionSnapshot: {
+          text: "Question snapshot",
+          options: [{ optionId: optionId.toString(), text: "Option snapshot" }],
+          correctAnswer: optionId.toString(),
+        },
+        selectedOption: optionId.toString(),
+        isCorrect: true,
+      },
+    ]);
+    assert.deepEqual(queriedAttemptFilters, [
+      { attemptId: missingAttemptId, userId: adminUser.id },
+      { attemptId: foreignAttemptId, userId: adminUser.id },
+      { attemptId: ownedAttemptId, userId: adminUser.id },
+    ]);
+  } finally {
+    AttemptModel.findOne = originalAttemptFindOne;
     server.closeAllConnections();
     await new Promise<void>((resolve, reject) => {
       server.close((error) => (error ? reject(error) : resolve()));

@@ -13,6 +13,7 @@ import {
   postQuizAnswer,
   postCompleteQuizSession,
   getMyAttempts,
+  getAttempt,
 } from "../controllers/quiz.controller.js";
 import {
   deleteQuestionById,
@@ -39,6 +40,7 @@ quizRouter.post("/quizzes", authenticate, requireAdmin, validateBody(quizValidat
 quizRouter.get("/quizzes", getQuizzes);
 quizRouter.get("/quizzes/:quizId", getQuiz);
 quizRouter.get("/attempts/me", authenticate, getMyAttempts);
+quizRouter.get("/attempts/:attemptId", authenticate, getAttempt);
 quizRouter.put(
   "/quizzes/:quizId",
   authenticate,
