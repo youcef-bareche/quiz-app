@@ -10,15 +10,19 @@
     "start": "node dist/server.js"
   },
   "dependencies": {
+    "bcrypt": "latest",
     "cors": "latest",
     "dotenv": "latest",
     "express": "latest",
+    "jsonwebtoken": "latest",
     "mongoose": "latest",
     "zod": "latest"
   },
   "devDependencies": {
+    "@types/bcrypt": "^6.0.0",
     "@types/cors": "latest",
     "@types/express": "latest",
+    "@types/jsonwebtoken": "latest",
     "@types/node": "latest",
     "tsx": "latest",
     "typescript": "latest"

@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
-import type { RegisterInput } from "../validators/auth.validator.js";
-import { registerUser } from "../services/auth.service.js";
+import type { LoginInput, RegisterInput } from "../validators/auth.validator.js";
+import { loginUser, registerUser } from "../services/auth.service.js";
 
 export const postRegister = async (
   req: Request<{}, {}, RegisterInput>,
@@ -19,6 +19,27 @@ export const postRegister = async (
       username: user.username,
       email: user.email,
       isAdmin: user.isAdmin,
+    },
+  });
+};
+
+export const postLogin = async (
+  req: Request<{}, {}, LoginInput>,
+  res: Response,
+) => {
+  const result = await loginUser(req.body);
+
+  if (!result) {
+    return res.status(401).json({ message: "Invalid email or password" });
+  }
+
+  res.status(200).json({
+    token: result.token,
+    user: {
+      id: result.user.id,
+      username: result.user.username,
+      email: result.user.email,
+      isAdmin: result.user.isAdmin,
     },
   });
 };
