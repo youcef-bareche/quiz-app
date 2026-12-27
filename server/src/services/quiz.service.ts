@@ -493,7 +493,10 @@ const completeQuizSession = async (sessionId: string) => {
       continue;
     }
 
-    await upsertAttemptIfMissing(session, result);
+    const attemptCreated = await upsertAttemptIfMissing(completedSession, result);
+    if (completedSession.user && !attemptCreated) {
+      return { status: "session-completed" as const };
+    }
 
     return {
       status: "completed" as const,

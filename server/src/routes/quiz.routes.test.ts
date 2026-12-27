@@ -1451,6 +1451,8 @@ test("POST /quiz-sessions/:sessionId/complete saves authenticated results and om
     });
   const incompleteSessionId = new Types.ObjectId().toString();
   const authenticatedSessionId = new Types.ObjectId().toString();
+  const concurrentSessionId = new Types.ObjectId().toString();
+  const existingAttemptSessionId = new Types.ObjectId().toString();
   const recoverySessionId = new Types.ObjectId().toString();
   const anonymousSessionId = new Types.ObjectId().toString();
   const sessions = new Map([
@@ -1466,6 +1468,36 @@ test("POST /quiz-sessions/:sessionId/complete saves authenticated results and om
       authenticatedSessionId,
       makeSession(
         authenticatedSessionId,
+        [
+          { questionId, selectedOption: correctOptionId, isCorrect: true },
+          {
+            questionId: secondQuestionId,
+            selectedOption: anotherCorrectOptionId,
+            isCorrect: true,
+          },
+        ],
+        userId,
+      ),
+    ],
+    [
+      existingAttemptSessionId,
+      makeSession(
+        existingAttemptSessionId,
+        [
+          { questionId, selectedOption: correctOptionId, isCorrect: true },
+          {
+            questionId: secondQuestionId,
+            selectedOption: anotherCorrectOptionId,
+            isCorrect: true,
+          },
+        ],
+        userId,
+      ),
+    ],
+    [
+      concurrentSessionId,
+      makeSession(
+        concurrentSessionId,
         [
           { questionId, selectedOption: correctOptionId, isCorrect: true },
           {
@@ -1641,16 +1673,39 @@ test("POST /quiz-sessions/:sessionId/complete saves authenticated results and om
     assert.equal(duplicateResponse.status, 409);
     assert.equal(savedAttempts.length, 1);
 
+    const concurrentResponses = await Promise.all([
+      complete(concurrentSessionId),
+      complete(concurrentSessionId),
+    ]);
+    assert.ok(concurrentResponses.some((concurrentResponse) =>
+      concurrentResponse.status === 200
+    ));
+    assert.ok(concurrentResponses.every((concurrentResponse) =>
+      concurrentResponse.status === 200 || concurrentResponse.status === 409
+    ));
+    assert.equal(sessions.get(concurrentSessionId)?.status, "completed");
+    assert.equal(
+      savedAttempts.filter(
+        (attempt) => attempt.session.toString() === concurrentSessionId,
+      ).length,
+      1,
+    );
+    assert.equal(savedAttempts.length, 2);
+
     const failedAttemptResponse = await complete(recoverySessionId);
     assert.equal(failedAttemptResponse.status, 500);
     assert.equal(sessions.get(recoverySessionId)?.status, "completed");
-    assert.equal(savedAttempts.length, 1);
+    assert.equal(savedAttempts.length, 2);
 
     const callsBeforeRecovery = attemptUpsertCount;
     const recoveredResponse = await complete(recoverySessionId);
     assert.equal(recoveredResponse.status, 200);
-    assert.equal(savedAttempts.length, 2);
-    assert.equal(savedAttempts[1].session.toString(), recoverySessionId);
+    assert.equal(savedAttempts.length, 3);
+    assert.ok(
+      savedAttempts.some(
+        (attempt) => attempt.session.toString() === recoverySessionId,
+      ),
+    );
     assert.equal(attemptUpsertCount, callsBeforeRecovery + 1);
 
     const anonymousResponse = await complete(anonymousSessionId);
@@ -1658,7 +1713,28 @@ test("POST /quiz-sessions/:sessionId/complete saves authenticated results and om
     const anonymousResult = await anonymousResponse.json();
     assert.equal(anonymousResult.score, 1);
     assert.equal(anonymousResult.percentage, 50);
-    assert.equal(savedAttempts.length, 2);
+    assert.equal(savedAttempts.length, 3);
+
+    savedAttempts.push(
+      new AttemptModel({
+        session: new Types.ObjectId(existingAttemptSessionId),
+        user: userId,
+        quiz: quizId,
+        answers: [],
+        correctAnswers: 2,
+        totalQuestions: 2,
+        percentage: 100,
+      }),
+    );
+    const existingAttemptResponse = await complete(existingAttemptSessionId);
+    assert.equal(existingAttemptResponse.status, 409);
+    assert.equal(sessions.get(existingAttemptSessionId)?.status, "completed");
+    assert.equal(
+      savedAttempts.filter(
+        (attempt) => attempt.session.toString() === existingAttemptSessionId,
+      ).length,
+      1,
+    );
 
     const missingResponse = await complete(new Types.ObjectId().toString());
     assert.equal(missingResponse.status, 404);
