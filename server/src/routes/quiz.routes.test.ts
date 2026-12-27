@@ -58,6 +58,121 @@ function makeAdminApp() {
   return app;
 }
 
+test("GET /attempts/me requires authentication and returns the user's attempts newest first", async () => {
+  const originalAttemptFind = AttemptModel.find;
+  const olderQuizId = new Types.ObjectId();
+  const newerQuizId = new Types.ObjectId();
+  const otherQuizId = new Types.ObjectId();
+  const otherUserId = new Types.ObjectId();
+  const olderDate = new Date("2025-01-01T10:00:00.000Z");
+  const newerDate = new Date("2025-02-01T10:00:00.000Z");
+  const attempts = [
+    {
+      user: new Types.ObjectId(adminUser.id),
+      quiz: olderQuizId,
+      correctAnswers: 2,
+      totalQuestions: 5,
+      percentage: 40,
+      creationDate: olderDate,
+    },
+    {
+      user: new Types.ObjectId(otherUserId),
+      quiz: otherQuizId,
+      correctAnswers: 9,
+      totalQuestions: 10,
+      percentage: 90,
+      creationDate: new Date("2025-03-01T10:00:00.000Z"),
+    },
+    {
+      user: new Types.ObjectId(adminUser.id),
+      quiz: newerQuizId,
+      correctAnswers: 4,
+      totalQuestions: 4,
+      percentage: 100,
+      creationDate: newerDate,
+    },
+  ];
+  let queriedUserId: string | undefined;
+  let sortOptions: { creationDate: number } | undefined;
+  let selection: string | undefined;
+
+  Object.defineProperty(AttemptModel, "find", {
+    configurable: true,
+    writable: true,
+    value: () => ({
+      where: (field: string, userId: Types.ObjectId) => {
+        assert.equal(field, "user");
+        queriedUserId = userId.toString();
+        return {
+          sort: (options: { creationDate: number }) => {
+            sortOptions = options;
+            return {
+              select: (fields: string) => {
+                selection = fields;
+                return {
+                  exec: async () =>
+                    attempts
+                      .filter((attempt) => attempt.user.equals(userId))
+                      .sort((first, second) =>
+                        second.creationDate.getTime() - first.creationDate.getTime()
+                      ),
+                };
+              },
+            };
+          },
+        };
+      },
+    }),
+  });
+
+  const app = makeAdminApp();
+  const server = app.listen(0);
+
+  try {
+    await new Promise<void>((resolve) => server.once("listening", resolve));
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const url = `http://127.0.0.1:${address.port}/api/attempts/me`;
+
+    const unauthorizedResponse = await fetch(url, {
+      headers: { "x-test-anonymous": "true" },
+    });
+    assert.equal(unauthorizedResponse.status, 401);
+    assert.equal(queriedUserId, undefined);
+
+    const response = await fetch(url);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), [
+      {
+        quizId: newerQuizId.toString(),
+        score: 4,
+        totalQuestions: 4,
+        percentage: 100,
+        creationDate: newerDate.toISOString(),
+      },
+      {
+        quizId: olderQuizId.toString(),
+        score: 2,
+        totalQuestions: 5,
+        percentage: 40,
+        creationDate: olderDate.toISOString(),
+      },
+    ]);
+    assert.equal(queriedUserId, adminUser.id);
+    assert.deepEqual(sortOptions, { creationDate: -1 });
+    assert.equal(
+      selection,
+      "quiz correctAnswers totalQuestions percentage creationDate -_id",
+    );
+  } finally {
+    AttemptModel.find = originalAttemptFind;
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+    });
+  }
+});
+
 test("GET /quizzes returns published quizzes", async () => {
   const originalFind = QuizModel.find;
   const publishedQuizzes = [

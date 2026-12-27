@@ -25,6 +25,13 @@ const getPublishedQuizzes = async () => {
   return quizzes;
 };
 
+const getAttemptsForUser = async (userId: Types.ObjectId) =>
+  AttemptModel.find()
+    .where("user", userId)
+    .sort({ creationDate: -1 })
+    .select("quiz correctAnswers totalQuestions percentage creationDate -_id")
+    .exec();
+
 const getQuizById = async (quizId: string) => {
   const quiz = await QuizModel.findById(quizId).exec();
   if (!quiz) {
@@ -508,6 +515,7 @@ const completeQuizSession = async (sessionId: string) => {
 export {
   createQuiz,
   getPublishedQuizzes,
+  getAttemptsForUser,
   getQuizById,
   updateQuiz,
   deleteQuiz,

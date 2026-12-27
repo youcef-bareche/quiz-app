@@ -24,6 +24,7 @@ import {
   beginQuiz,
   submitQuizAnswer,
   completeQuizSession,
+  getAttemptsForUser,
 } from "../services/quiz.service.js";
 
 export const postQuiz = async (req: Request<{}, {}, Quiz>, res: Response) => {
@@ -40,6 +41,24 @@ export const getQuizzes = async (req: Request, res: Response) => {
   const quizzes = await getPublishedQuizzes();
   res.status(200).json(quizzes);
 }
+
+export const getMyAttempts = async (req: Request, res: Response) => {
+  if (!req.user) {
+    res.status(401).json({ message: "Unauthorized" });
+    return;
+  }
+
+  const attempts = await getAttemptsForUser(new Types.ObjectId(req.user.id));
+  res.status(200).json(
+    attempts.map((attempt) => ({
+      quizId: attempt.quiz.toString(),
+      score: attempt.correctAnswers,
+      totalQuestions: attempt.totalQuestions,
+      percentage: attempt.percentage,
+      creationDate: attempt.creationDate,
+    })),
+  );
+};
 
 export const getQuiz = async (req: Request<{ quizId: string }>, res: Response) => {
   const { quizId } = req.params;
