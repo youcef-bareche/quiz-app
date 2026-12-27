@@ -11,6 +11,7 @@ import {
   patchQuizQuestionOrder,
   postBeginQuiz,
   postQuizAnswer,
+  postCompleteQuizSession,
 } from "../controllers/quiz.controller.js";
 import {
   deleteQuestionById,
@@ -60,6 +61,10 @@ quizRouter.post(
   "/quizzes/:quizId/answer",
   validateBody(quizAnswerValidator),
   postQuizAnswer,
+);
+quizRouter.post(
+  "/quiz-sessions/:sessionId/complete",
+  postCompleteQuizSession,
 );
 quizRouter.post("/questions", validateBody(questionValidator), postQuestion);
 quizRouter.put("/questions/:questionId", validateBody(updateQuestionValidator), putQuestion);

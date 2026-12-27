@@ -1,4 +1,5 @@
 import { Types } from "mongoose";
+import { AttemptModel } from "../models/attempt.model.js";
 import { QuestionModel } from "../models/question.model.js";
 import { QuizQuestionModel } from "../models/quiz-question.model.js";
 import { QuizSessionModel } from "../models/quiz-session.model.js";
@@ -309,7 +310,6 @@ const submitQuizAnswer = async (
     }
 
     const isCorrect = question.correctAnswer.toString() === selectedOption;
-    const completesSession = session.answers.length + 1 === session.questions.length;
     const now = new Date();
     const updatedSession = await QuizSessionModel.findOneAndUpdate(
       {
@@ -329,9 +329,6 @@ const submitQuizAnswer = async (
           },
         },
         $inc: { __v: 1 },
-        ...(completesSession && {
-          $set: { status: "completed", completedAt: now },
-        }),
       },
       { new: true },
     ).exec();
@@ -348,6 +345,100 @@ const submitQuizAnswer = async (
   }
 };
 
+const completeQuizSession = async (sessionId: string) => {
+  for (;;) {
+    const session = await QuizSessionModel.findById(sessionId).exec();
+    if (!session) {
+      return { status: "session-not-found" as const };
+    }
+    if (session.status !== "in_progress") {
+      return { status: "session-completed" as const };
+    }
+    if (
+      session.answers.length !== session.questions.length
+      || session.questions.some((question) =>
+        !session.answers.some((answer) =>
+          answer.questionId.equals(question.questionId)
+        )
+      )
+    ) {
+      return { status: "incomplete" as const };
+    }
+
+    const score = session.questions.reduce((count, question) => {
+      const answer = session.answers.find((item) =>
+        item.questionId.equals(question.questionId)
+      );
+      return count + Number(
+        answer?.selectedOption.equals(question.correctAnswer) ?? false,
+      );
+    }, 0);
+    const totalQuestions = session.questions.length;
+    const percentage = totalQuestions === 0 ? 0 : (score / totalQuestions) * 100;
+    const completedAt = new Date();
+    const completedSession = await QuizSessionModel.findOneAndUpdate(
+      {
+        _id: session._id,
+        status: "in_progress",
+        __v: session.__v,
+      },
+      {
+        $set: { status: "completed", completedAt },
+        $inc: { __v: 1 },
+      },
+      { new: true },
+    ).exec();
+    if (!completedSession) {
+      continue;
+    }
+
+    if (session.user) {
+      await new AttemptModel({
+        user: session.user,
+        quiz: session.quiz,
+        answers: session.questions.map((question) => {
+          const answer = session.answers.find((item) =>
+            item.questionId.equals(question.questionId)
+          );
+          if (!answer) {
+            throw new Error("Completed session is missing an answer.");
+          }
+          return {
+            question: question.questionId,
+            questionSnapshot: {
+              text: question.text,
+              options: question.options.map((option) => ({
+                optionId: option.optionId,
+                text: option.text,
+              })),
+              correctAnswer: question.correctAnswer,
+            },
+            selectedOption: answer.selectedOption,
+            isCorrect: answer.selectedOption.equals(question.correctAnswer),
+          };
+        }),
+        correctAnswers: score,
+        totalQuestions,
+        percentage,
+      }).save();
+    }
+
+    return {
+      status: "completed" as const,
+      score,
+      totalQuestions,
+      percentage,
+      answers: completedSession.answers.map((answer) => ({
+        questionId: answer.questionId,
+        selectedOption: answer.selectedOption,
+        isCorrect: session.questions.find((question) =>
+          question.questionId.equals(answer.questionId)
+        )?.correctAnswer.equals(answer.selectedOption) ?? false,
+      })),
+    };
+  }
+};
+
 export {
   createQuiz,
   getPublishedQuizzes,
@@ -360,4 +451,5 @@ export {
   updateQuestionOrder,
   beginQuiz,
   submitQuizAnswer,
+  completeQuizSession,
 };

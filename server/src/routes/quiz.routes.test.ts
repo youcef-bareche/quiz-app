@@ -6,6 +6,7 @@ import { QuizModel } from "../models/quiz.model.js";
 import { QuestionModel } from "../models/question.model.js";
 import { QuizQuestionModel } from "../models/quiz-question.model.js";
 import { QuizSessionModel } from "../models/quiz-session.model.js";
+import { AttemptModel } from "../models/attempt.model.js";
 import { quizRouter } from "./quiz.routes.js";
 
 test("GET /quizzes returns published quizzes", async () => {
@@ -1257,7 +1258,6 @@ test("POST /quizzes/:quizId/answer returns feedback and rejects invalid or dupli
       update: {
         $push: { answers: { questionId: string; selectedOption: string; isCorrect: boolean; answeredAt: Date } };
         $inc: { __v: number };
-        $set?: { status: string; completedAt: Date };
       },
     ) => ({
       exec: async () => {
@@ -1291,10 +1291,6 @@ test("POST /quizzes/:quizId/answer returns feedback and rejects invalid or dupli
         }
         session.answers.push(update.$push.answers);
         session.__v += update.$inc.__v;
-        if (update.$set) {
-          session.status = update.$set.status as "completed";
-          session.completedAt = update.$set.completedAt;
-        }
         return session;
       },
     }),
@@ -1353,8 +1349,8 @@ test("POST /quizzes/:quizId/answer returns feedback and rejects invalid or dupli
       isCorrect: true,
       correctAnswer: correctOption,
     });
-    assert.equal(session.status, "completed");
-    assert.ok(session.completedAt instanceof Date);
+    assert.equal(session.status, "in_progress");
+    assert.equal(session.completedAt, null);
 
     const completedResponse = await submit({
       sessionId,
@@ -1372,6 +1368,205 @@ test("POST /quizzes/:quizId/answer returns feedback and rejects invalid or dupli
   } finally {
     QuizSessionModel.findOne = originalFindOne;
     QuizSessionModel.findOneAndUpdate = originalFindOneAndUpdate;
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+    });
+  }
+});
+
+test("POST /quiz-sessions/:sessionId/complete saves authenticated results and omits session internals", async () => {
+  const originalFindById = QuizSessionModel.findById;
+  const originalFindOneAndUpdate = QuizSessionModel.findOneAndUpdate;
+  const originalAttemptSave = AttemptModel.prototype.save;
+  const quizId = new Types.ObjectId();
+  const userId = new Types.ObjectId();
+  const questionId = new Types.ObjectId();
+  const secondQuestionId = new Types.ObjectId();
+  const correctOptionId = new Types.ObjectId();
+  const incorrectOptionId = new Types.ObjectId();
+  const anotherCorrectOptionId = new Types.ObjectId();
+  const makeSession = (
+    id: string,
+    answers: object[],
+    user?: Types.ObjectId,
+  ) =>
+    new QuizSessionModel({
+      _id: id,
+      quiz: quizId,
+      ...(user && { user }),
+      questions: [
+        {
+          questionId,
+          order: 0,
+          text: "First question",
+          options: [
+            { optionId: correctOptionId, text: "Correct" },
+            { optionId: incorrectOptionId, text: "Incorrect" },
+          ],
+          correctAnswer: correctOptionId,
+        },
+        {
+          questionId: secondQuestionId,
+          order: 1,
+          text: "Second question",
+          options: [{ optionId: anotherCorrectOptionId, text: "Answer" }],
+          correctAnswer: anotherCorrectOptionId,
+        },
+      ],
+      answers,
+    });
+  const incompleteSessionId = new Types.ObjectId().toString();
+  const authenticatedSessionId = new Types.ObjectId().toString();
+  const anonymousSessionId = new Types.ObjectId().toString();
+  const sessions = new Map([
+    [
+      incompleteSessionId,
+      makeSession(
+        incompleteSessionId,
+        [{ questionId, selectedOption: correctOptionId, isCorrect: true }],
+        userId,
+      ),
+    ],
+    [
+      authenticatedSessionId,
+      makeSession(
+        authenticatedSessionId,
+        [
+          { questionId, selectedOption: correctOptionId, isCorrect: true },
+          {
+            questionId: secondQuestionId,
+            selectedOption: anotherCorrectOptionId,
+            isCorrect: true,
+          },
+        ],
+        userId,
+      ),
+    ],
+    [
+      anonymousSessionId,
+      makeSession(
+        anonymousSessionId,
+        [
+          { questionId, selectedOption: incorrectOptionId, isCorrect: false },
+          {
+            questionId: secondQuestionId,
+            selectedOption: anotherCorrectOptionId,
+            isCorrect: true,
+          },
+        ],
+      ),
+    ],
+  ]);
+  const savedAttempts: InstanceType<typeof AttemptModel>[] = [];
+
+  Object.defineProperty(QuizSessionModel, "findById", {
+    configurable: true,
+    writable: true,
+    value: (id: string) => ({ exec: async () => sessions.get(id) ?? null }),
+  });
+  Object.defineProperty(QuizSessionModel, "findOneAndUpdate", {
+    configurable: true,
+    writable: true,
+    value: (
+      filter: { _id: Types.ObjectId; status: string; __v: number },
+      update: {
+        $set: { status: string; completedAt: Date };
+        $inc: { __v: number };
+      },
+    ) => ({
+      exec: async () => {
+        const session = sessions.get(filter._id.toString());
+        if (
+          !session
+          || session.status !== filter.status
+          || session.__v !== filter.__v
+        ) {
+          return null;
+        }
+        session.status = update.$set.status as "completed";
+        session.completedAt = update.$set.completedAt;
+        session.__v += update.$inc.__v;
+        return session;
+      },
+    }),
+  });
+  AttemptModel.prototype.save = async function () {
+    savedAttempts.push(this);
+    return this;
+  };
+
+  const app = express();
+  app.use("/api", quizRouter);
+  const server = app.listen(0);
+
+  try {
+    await new Promise<void>((resolve) => server.once("listening", resolve));
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const complete = (sessionId: string) =>
+      fetch(
+        `http://127.0.0.1:${address.port}/api/quiz-sessions/${sessionId}/complete`,
+        { method: "POST" },
+      );
+
+    const incompleteResponse = await complete(incompleteSessionId);
+    assert.equal(incompleteResponse.status, 400);
+    assert.equal(savedAttempts.length, 0);
+    assert.equal(sessions.get(incompleteSessionId)?.status, "in_progress");
+
+    const response = await complete(authenticatedSessionId);
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.score, 2);
+    assert.equal(result.totalQuestions, 2);
+    assert.equal(result.percentage, 100);
+    assert.deepEqual(result.answers, [
+      {
+        questionId: questionId.toString(),
+        selectedOption: correctOptionId.toString(),
+        isCorrect: true,
+      },
+      {
+        questionId: secondQuestionId.toString(),
+        selectedOption: anotherCorrectOptionId.toString(),
+        isCorrect: true,
+      },
+    ]);
+    assert.equal("correctAnswer" in result, false);
+    assert.equal("questions" in result, false);
+    assert.equal("user" in result, false);
+    assert.equal(sessions.get(authenticatedSessionId)?.status, "completed");
+    assert.ok(sessions.get(authenticatedSessionId)?.completedAt instanceof Date);
+    assert.equal(savedAttempts.length, 1);
+    assert.equal(savedAttempts[0].user.toString(), userId.toString());
+    assert.equal(savedAttempts[0].correctAnswers, 2);
+    assert.equal(savedAttempts[0].totalQuestions, 2);
+    assert.equal(savedAttempts[0].answers[0].questionSnapshot.text, "First question");
+    assert.equal(
+      savedAttempts[0].answers[0].questionSnapshot.options[0].text,
+      "Correct",
+    );
+
+    const duplicateResponse = await complete(authenticatedSessionId);
+    assert.equal(duplicateResponse.status, 409);
+    assert.equal(savedAttempts.length, 1);
+
+    const anonymousResponse = await complete(anonymousSessionId);
+    assert.equal(anonymousResponse.status, 200);
+    const anonymousResult = await anonymousResponse.json();
+    assert.equal(anonymousResult.score, 1);
+    assert.equal(anonymousResult.percentage, 50);
+    assert.equal(savedAttempts.length, 1);
+
+    const missingResponse = await complete(new Types.ObjectId().toString());
+    assert.equal(missingResponse.status, 404);
+    const invalidResponse = await complete("not-a-session-id");
+    assert.equal(invalidResponse.status, 400);
+  } finally {
+    QuizSessionModel.findById = originalFindById;
+    QuizSessionModel.findOneAndUpdate = originalFindOneAndUpdate;
+    AttemptModel.prototype.save = originalAttemptSave;
     server.closeAllConnections();
     await new Promise<void>((resolve, reject) => {
       server.close((error) => (error ? reject(error) : resolve()));

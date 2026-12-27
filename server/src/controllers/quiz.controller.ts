@@ -22,6 +22,7 @@ import {
   updateQuestionOrder,
   beginQuiz,
   submitQuizAnswer,
+  completeQuizSession,
 } from "../services/quiz.service.js";
 
 export const postQuiz = async (req: Request<{}, {}, Quiz>, res: Response) => {
@@ -290,5 +291,41 @@ export const postQuizAnswer = async (
   res.status(200).json({
     isCorrect: result.isCorrect,
     correctAnswer: result.correctAnswer,
+  });
+};
+
+export const postCompleteQuizSession = async (
+  req: Request<{ sessionId: string }>,
+  res: Response,
+) => {
+  const sessionIdResult = quizIdValidator.safeParse(req.params.sessionId);
+  if (!sessionIdResult.success) {
+    res.status(400).json({ message: "Invalid quiz session ID" });
+    return;
+  }
+
+  const result = await completeQuizSession(sessionIdResult.data);
+  if (result.status === "session-not-found") {
+    res.status(404).json({ message: "Quiz session not found" });
+    return;
+  }
+  if (result.status === "session-completed") {
+    res.status(409).json({ message: "Quiz session is already completed" });
+    return;
+  }
+  if (result.status === "incomplete") {
+    res.status(400).json({ message: "Not all quiz questions have been answered" });
+    return;
+  }
+
+  res.status(200).json({
+    score: result.score,
+    totalQuestions: result.totalQuestions,
+    percentage: result.percentage,
+    answers: result.answers.map((answer) => ({
+      questionId: answer.questionId,
+      selectedOption: answer.selectedOption,
+      isCorrect: answer.isCorrect,
+    })),
   });
 };
