@@ -19,6 +19,7 @@ import {
   assignQuestionToQuiz,
   removeQuestionFromQuiz,
   updateQuestionOrder,
+  beginQuiz,
 } from "../services/quiz.service.js";
 
 export const postQuiz = async (req: Request<{}, {}, Quiz>, res: Response) => {
@@ -221,4 +222,27 @@ export const patchQuizQuestionOrder = async (
     message: "Question order updated successfully",
     quizQuestion: result.quizQuestion,
   });
+};
+
+export const postBeginQuiz = async (
+  req: Request<{ quizId: string }>,
+  res: Response,
+) => {
+  const quizIdResult = quizIdValidator.safeParse(req.params.quizId);
+  if (!quizIdResult.success) {
+    res.status(400).json({ message: "Invalid quiz ID" });
+    return;
+  }
+
+  const result = await beginQuiz(quizIdResult.data);
+  if (!result) {
+    res.status(404).json({ message: "Quiz not found" });
+    return;
+  }
+  if (!result.quiz.isPublished) {
+    res.status(403).json({ message: "Quiz is not published" });
+    return;
+  }
+
+  res.status(200).json(result);
 };

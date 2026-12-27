@@ -9,6 +9,7 @@ import {
   postQuizQuestion,
   deleteQuizQuestion,
   patchQuizQuestionOrder,
+  postBeginQuiz,
 } from "../controllers/quiz.controller.js";
 import {
   deleteQuestionById,
@@ -52,6 +53,7 @@ quizRouter.patch(
   validateBody(quizQuestionOrderValidator),
   patchQuizQuestionOrder,
 );
+quizRouter.post("/quizzes/:quizId/begin", postBeginQuiz);
 quizRouter.post("/questions", validateBody(questionValidator), postQuestion);
 quizRouter.put("/questions/:questionId", validateBody(updateQuestionValidator), putQuestion);
 quizRouter.delete("/questions/:questionId", deleteQuestionById);

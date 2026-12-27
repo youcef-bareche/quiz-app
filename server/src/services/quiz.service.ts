@@ -209,6 +209,42 @@ const updateQuestionOrder = async (
   return { status: "updated" as const, quizQuestion: assignment };
 };
 
+const beginQuiz = async (quizId: string) => {
+  const quiz = await QuizModel.findById(quizId).exec();
+  if (!quiz) {
+    return null;
+  }
+  if (!quiz.isPublished) {
+    return { quiz, questions: [] };
+  }
+
+  const assignments = await QuizQuestionModel.find({ quizId })
+    .sort({ order: 1 })
+    .exec();
+  const questionIds = assignments.map(({ questionId }) => questionId);
+  const questions = questionIds.length > 0
+    ? await QuestionModel.find()
+        .where("_id")
+        .in(questionIds)
+        .select("-correctAnswer")
+        .exec()
+    : [];
+  const questionsById = new Map<string, (typeof questions)[number]>();
+  for (const question of questions) {
+    questionsById.set(question._id.toString(), question);
+  }
+  const orderedQuestions = assignments.flatMap((assignment) => {
+    const question = questionsById.get(assignment.questionId.toString());
+    if (!question) {
+      throw new Error("Assigned question not found.");
+    }
+
+    return [{ ...question.toObject(), order: assignment.order }];
+  });
+
+  return { quiz, questions: orderedQuestions };
+};
+
 export {
   createQuiz,
   getPublishedQuizzes,
@@ -219,4 +255,5 @@ export {
   assignQuestionToQuiz,
   removeQuestionFromQuiz,
   updateQuestionOrder,
+  beginQuiz,
 };

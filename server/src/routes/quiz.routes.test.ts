@@ -1074,3 +1074,109 @@ test("DELETE /questions/:questionId deletes a question and handles invalid or mi
     });
   }
 });
+
+test("POST /quizzes/:quizId/begin starts a published quiz without exposing answers", async () => {
+  const originalFindById = QuizModel.findById;
+  const originalQuizQuestionFind = QuizQuestionModel.find;
+  const originalQuestionFind = QuestionModel.find;
+  const quiz = new QuizModel({
+    title: "Begin quiz",
+    createdBy: new Types.ObjectId(),
+    isPublished: true,
+  });
+  const question = new QuestionModel({
+    _id: "507f1f77bcf86cd799439014",
+    text: "Quiz question",
+    options: ["A", "B"].map((text) => ({ text })),
+  });
+  question.correctAnswer = question.options[0]._id;
+  const assignment = new QuizQuestionModel({
+    quizId: quiz._id,
+    questionId: question._id,
+    order: 0,
+  });
+  let quizToBegin: InstanceType<typeof QuizModel> | null = quiz;
+  let questionProjection: string | undefined;
+
+  Object.defineProperty(QuizModel, "findById", {
+    configurable: true,
+    writable: true,
+    value: () => ({ exec: async () => quizToBegin }),
+  });
+  Object.defineProperty(QuizQuestionModel, "find", {
+    configurable: true,
+    writable: true,
+    value: () => ({
+      sort: () => ({ exec: async () => [assignment] }),
+    }),
+  });
+  Object.defineProperty(QuestionModel, "find", {
+    configurable: true,
+    writable: true,
+    value: () => ({
+      where: () => ({
+        in: () => ({
+          select: (projection: string) => {
+            questionProjection = projection;
+            return {
+              exec: async () => [{
+                _id: question._id,
+                toObject: () => {
+                  const { correctAnswer: _correctAnswer, ...questionData } =
+                    question.toObject();
+                  return questionData;
+                },
+              }],
+            };
+          },
+        }),
+      }),
+    }),
+  });
+
+  const app = express();
+  app.use("/api", quizRouter);
+  const server = app.listen(0);
+
+  try {
+    await new Promise<void>((resolve) => server.once("listening", resolve));
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const url = `http://127.0.0.1:${address.port}/api/quizzes/507f1f77bcf86cd799439011/begin`;
+
+    const response = await fetch(url, { method: "POST" });
+    assert.equal(response.status, 200);
+    const responseBody = await response.json();
+    assert.equal(responseBody.questions[0].text, "Quiz question");
+    assert.equal(responseBody.questions[0].order, 0);
+    assert.ok(!("correctAnswer" in responseBody.questions[0]));
+    assert.equal(questionProjection, "-correctAnswer");
+
+    quiz.isPublished = false;
+    const unpublishedResponse = await fetch(url, { method: "POST" });
+    assert.equal(unpublishedResponse.status, 403);
+    assert.deepEqual(await unpublishedResponse.json(), {
+      message: "Quiz is not published",
+    });
+
+    quizToBegin = null;
+    const missingResponse = await fetch(url, { method: "POST" });
+    assert.equal(missingResponse.status, 404);
+    assert.deepEqual(await missingResponse.json(), { message: "Quiz not found" });
+
+    const invalidResponse = await fetch(
+      `http://127.0.0.1:${address.port}/api/quizzes/not-an-id/begin`,
+      { method: "POST" },
+    );
+    assert.equal(invalidResponse.status, 400);
+    assert.deepEqual(await invalidResponse.json(), { message: "Invalid quiz ID" });
+  } finally {
+    QuizModel.findById = originalFindById;
+    QuizQuestionModel.find = originalQuizQuestionFind;
+    QuestionModel.find = originalQuestionFind;
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+    });
+  }
+});
