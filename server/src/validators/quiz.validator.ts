@@ -11,7 +11,13 @@ export const quizPublicationValidator = z.object({
   isPublished: z.boolean(),
 });
 export const quizIdValidator = z.string().regex(/^[0-9a-fA-F]{24}$/);
+export const quizAnswerValidator = z.object({
+  sessionId: quizIdValidator,
+  questionId: quizIdValidator,
+  selectedOption: quizIdValidator,
+});
 export type UpdateQuizInput = Quiz;
 export type QuizPublicationInput = z.infer<typeof quizPublicationValidator>;
+export type QuizAnswerInput = z.infer<typeof quizAnswerValidator>;
 
 export default quizValidator;

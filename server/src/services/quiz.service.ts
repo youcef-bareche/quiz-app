@@ -1,6 +1,7 @@
 import { Types } from "mongoose";
 import { QuestionModel } from "../models/question.model.js";
 import { QuizQuestionModel } from "../models/quiz-question.model.js";
+import { QuizSessionModel } from "../models/quiz-session.model.js";
 import { QuizModel } from "../models/quiz.model.js";
 
 const PLACEHOLDER_CREATED_BY = new Types.ObjectId("000000000000000000000001");
@@ -209,7 +210,7 @@ const updateQuestionOrder = async (
   return { status: "updated" as const, quizQuestion: assignment };
 };
 
-const beginQuiz = async (quizId: string) => {
+const beginQuiz = async (quizId: string, userId?: Types.ObjectId) => {
   const quiz = await QuizModel.findById(quizId).exec();
   if (!quiz) {
     return null;
@@ -226,7 +227,6 @@ const beginQuiz = async (quizId: string) => {
     ? await QuestionModel.find()
         .where("_id")
         .in(questionIds)
-        .select("-correctAnswer")
         .exec()
     : [];
   const questionsById = new Map<string, (typeof questions)[number]>();
@@ -239,10 +239,113 @@ const beginQuiz = async (quizId: string) => {
       throw new Error("Assigned question not found.");
     }
 
-    return [{ ...question.toObject(), order: assignment.order }];
+    return [{
+      questionId: question._id,
+      order: assignment.order,
+      text: question.text,
+      options: question.options.map((option) => ({
+        optionId: option._id,
+        text: option.text,
+      })),
+      correctAnswer: question.correctAnswer,
+    }];
   });
 
-  return { quiz, questions: orderedQuestions };
+  const startedAt = new Date();
+  const session = new QuizSessionModel({
+    quiz: quiz._id,
+    ...(userId && { user: userId }),
+    questions: orderedQuestions,
+    startedAt,
+    status: orderedQuestions.length === 0 ? "completed" : "in_progress",
+    completedAt: orderedQuestions.length === 0 ? startedAt : null,
+  });
+  await session.save();
+
+  return {
+    quiz,
+    sessionId: session._id,
+    questions: orderedQuestions.map(({ questionId, order, text, options }) => ({
+      _id: questionId,
+      order,
+      text,
+      options: options.map(({ optionId, text: optionText }) => ({
+        _id: optionId,
+        text: optionText,
+      })),
+    })),
+  };
+};
+
+const submitQuizAnswer = async (
+  quizId: string,
+  sessionId: string,
+  questionId: string,
+  selectedOption: string,
+) => {
+  for (;;) {
+    const session = await QuizSessionModel.findOne({
+      _id: sessionId,
+      quiz: quizId,
+    }).exec();
+    if (!session) {
+      return { status: "session-not-found" as const };
+    }
+    if (session.status !== "in_progress") {
+      return { status: "session-completed" as const };
+    }
+
+    const question = session.questions.find(
+      (item) => item.questionId.toString() === questionId,
+    );
+    if (!question) {
+      return { status: "question-not-in-session" as const };
+    }
+    if (session.answers.some((answer) => answer.questionId.toString() === questionId)) {
+      return { status: "already-answered" as const };
+    }
+    if (!question.options.some((option) => option.optionId.toString() === selectedOption)) {
+      return { status: "invalid-option" as const };
+    }
+
+    const isCorrect = question.correctAnswer.toString() === selectedOption;
+    const completesSession = session.answers.length + 1 === session.questions.length;
+    const now = new Date();
+    const updatedSession = await QuizSessionModel.findOneAndUpdate(
+      {
+        _id: sessionId,
+        quiz: quizId,
+        status: "in_progress",
+        __v: session.__v,
+        "answers.questionId": { $ne: questionId },
+      },
+      {
+        $push: {
+          answers: {
+            questionId,
+            selectedOption,
+            isCorrect,
+            answeredAt: now,
+          },
+        },
+        $inc: { __v: 1 },
+        ...(completesSession && {
+          $set: { status: "completed", completedAt: now },
+        }),
+      },
+      { new: true },
+    ).exec();
+
+    if (!updatedSession) {
+      continue;
+    }
+
+    return {
+      status: "answered" as const,
+      isCorrect,
+      correctAnswer: question.correctAnswer,
+    };
+  }
 };
 
 export {
@@ -256,4 +359,5 @@ export {
   removeQuestionFromQuiz,
   updateQuestionOrder,
   beginQuiz,
+  submitQuizAnswer,
 };

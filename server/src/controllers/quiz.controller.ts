@@ -3,6 +3,7 @@ import {
   quizIdValidator,
   type QuizPublicationInput,
   type Quiz,
+  type QuizAnswerInput,
   type UpdateQuizInput,
 } from "../validators/quiz.validator.js";
 import type {
@@ -20,6 +21,7 @@ import {
   removeQuestionFromQuiz,
   updateQuestionOrder,
   beginQuiz,
+  submitQuizAnswer,
 } from "../services/quiz.service.js";
 
 export const postQuiz = async (req: Request<{}, {}, Quiz>, res: Response) => {
@@ -245,4 +247,48 @@ export const postBeginQuiz = async (
   }
 
   res.status(200).json(result);
+};
+
+export const postQuizAnswer = async (
+  req: Request<{ quizId: string }, {}, QuizAnswerInput>,
+  res: Response,
+) => {
+  const quizIdResult = quizIdValidator.safeParse(req.params.quizId);
+  if (!quizIdResult.success) {
+    res.status(400).json({ message: "Invalid quiz ID" });
+    return;
+  }
+
+  const { sessionId, questionId, selectedOption } = req.body;
+  const result = await submitQuizAnswer(
+    quizIdResult.data,
+    sessionId,
+    questionId,
+    selectedOption,
+  );
+
+  if (result.status === "session-not-found") {
+    res.status(404).json({ message: "Quiz session not found" });
+    return;
+  }
+  if (result.status === "session-completed") {
+    res.status(409).json({ message: "Quiz session is already completed" });
+    return;
+  }
+  if (result.status === "question-not-in-session") {
+    res.status(400).json({ message: "Question is not part of this quiz session" });
+    return;
+  }
+  if (result.status === "invalid-option") {
+    res.status(400).json({ message: "Selected option is not valid for this question" });
+    return;
+  }
+  if (result.status === "already-answered") {
+    res.status(409).json({ message: "Question has already been answered" });
+    return;
+  }
+  res.status(200).json({
+    isCorrect: result.isCorrect,
+    correctAnswer: result.correctAnswer,
+  });
 };

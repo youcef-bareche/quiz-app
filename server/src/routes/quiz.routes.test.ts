@@ -5,6 +5,7 @@ import { Types } from "mongoose";
 import { QuizModel } from "../models/quiz.model.js";
 import { QuestionModel } from "../models/question.model.js";
 import { QuizQuestionModel } from "../models/quiz-question.model.js";
+import { QuizSessionModel } from "../models/quiz-session.model.js";
 import { quizRouter } from "./quiz.routes.js";
 
 test("GET /quizzes returns published quizzes", async () => {
@@ -1079,6 +1080,7 @@ test("POST /quizzes/:quizId/begin starts a published quiz without exposing answe
   const originalFindById = QuizModel.findById;
   const originalQuizQuestionFind = QuizQuestionModel.find;
   const originalQuestionFind = QuestionModel.find;
+  const originalSessionSave = QuizSessionModel.prototype.save;
   const quiz = new QuizModel({
     title: "Begin quiz",
     createdBy: new Types.ObjectId(),
@@ -1096,7 +1098,7 @@ test("POST /quizzes/:quizId/begin starts a published quiz without exposing answe
     order: 0,
   });
   let quizToBegin: InstanceType<typeof QuizModel> | null = quiz;
-  let questionProjection: string | undefined;
+  let createdSession: InstanceType<typeof QuizSessionModel> | undefined;
 
   Object.defineProperty(QuizModel, "findById", {
     configurable: true,
@@ -1116,22 +1118,18 @@ test("POST /quizzes/:quizId/begin starts a published quiz without exposing answe
     value: () => ({
       where: () => ({
         in: () => ({
-          select: (projection: string) => {
-            questionProjection = projection;
-            return {
-              exec: async () => [{
-                _id: question._id,
-                toObject: () => {
-                  const { correctAnswer: _correctAnswer, ...questionData } =
-                    question.toObject();
-                  return questionData;
-                },
-              }],
-            };
-          },
+          exec: async () => [question],
         }),
       }),
     }),
+  });
+  Object.defineProperty(QuizSessionModel.prototype, "save", {
+    configurable: true,
+    writable: true,
+    value: async function (this: InstanceType<typeof QuizSessionModel>) {
+      createdSession = this;
+      return this;
+    },
   });
 
   const app = express();
@@ -1147,10 +1145,19 @@ test("POST /quizzes/:quizId/begin starts a published quiz without exposing answe
     const response = await fetch(url, { method: "POST" });
     assert.equal(response.status, 200);
     const responseBody = await response.json();
+    assert.equal(responseBody.sessionId, createdSession?._id.toString());
     assert.equal(responseBody.questions[0].text, "Quiz question");
     assert.equal(responseBody.questions[0].order, 0);
     assert.ok(!("correctAnswer" in responseBody.questions[0]));
-    assert.equal(questionProjection, "-correctAnswer");
+    assert.equal(createdSession?.questions[0].questionId.toString(), question._id.toString());
+    assert.equal(
+      createdSession?.questions[0].correctAnswer.toString(),
+      question.correctAnswer.toString(),
+    );
+    assert.equal(
+      createdSession?.questions[0].options[0].optionId.toString(),
+      question.options[0]._id.toString(),
+    );
 
     quiz.isPublished = false;
     const unpublishedResponse = await fetch(url, { method: "POST" });
@@ -1174,6 +1181,197 @@ test("POST /quizzes/:quizId/begin starts a published quiz without exposing answe
     QuizModel.findById = originalFindById;
     QuizQuestionModel.find = originalQuizQuestionFind;
     QuestionModel.find = originalQuestionFind;
+    QuizSessionModel.prototype.save = originalSessionSave;
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+    });
+  }
+});
+
+test("POST /quizzes/:quizId/answer returns feedback and rejects invalid or duplicate answers", async () => {
+  const originalFindOne = QuizSessionModel.findOne;
+  const originalFindOneAndUpdate = QuizSessionModel.findOneAndUpdate;
+  const quizId = "507f1f77bcf86cd799439011";
+  const questionId = "507f1f77bcf86cd799439014";
+  const secondQuestionId = "507f1f77bcf86cd799439015";
+  const thirdQuestionId = "507f1f77bcf86cd79943901a";
+  const sessionId = "507f1f77bcf86cd799439016";
+  const correctOption = "507f1f77bcf86cd799439017";
+  const incorrectOption = "507f1f77bcf86cd799439018";
+  const invalidOption = "507f1f77bcf86cd799439019";
+  const session = new QuizSessionModel({
+    _id: sessionId,
+    quiz: quizId,
+    questions: [
+      {
+        questionId,
+        order: 0,
+        text: "First question",
+        options: [
+          { optionId: correctOption, text: "Correct" },
+          { optionId: incorrectOption, text: "Incorrect" },
+        ],
+        correctAnswer: correctOption,
+      },
+      {
+        questionId: secondQuestionId,
+        order: 1,
+        text: "Second question",
+        options: [{ optionId: correctOption, text: "Correct" }],
+        correctAnswer: correctOption,
+      },
+      {
+        questionId: thirdQuestionId,
+        order: 2,
+        text: "Third question",
+        options: [{ optionId: correctOption, text: "Correct" }],
+        correctAnswer: correctOption,
+      },
+    ],
+  });
+  let simulateConcurrentAnswer = true;
+
+  Object.defineProperty(QuizSessionModel, "findOne", {
+    configurable: true,
+    writable: true,
+    value: (filter: { _id: string; quiz: string }) => ({
+      exec: async () =>
+        session._id.toString() === filter._id &&
+        session.quiz.toString() === filter.quiz
+          ? session
+          : null,
+    }),
+  });
+  Object.defineProperty(QuizSessionModel, "findOneAndUpdate", {
+    configurable: true,
+    writable: true,
+    value: (
+      filter: {
+        _id: string;
+        quiz: string;
+        status: string;
+        __v: number;
+        "answers.questionId": { $ne: string };
+      },
+      update: {
+        $push: { answers: { questionId: string; selectedOption: string; isCorrect: boolean; answeredAt: Date } };
+        $inc: { __v: number };
+        $set?: { status: string; completedAt: Date };
+      },
+    ) => ({
+      exec: async () => {
+        const hasAnswer = session.answers.some(
+          (answer) =>
+            answer.questionId.toString() === filter["answers.questionId"].$ne,
+        );
+        if (
+          simulateConcurrentAnswer &&
+          !hasAnswer &&
+          session.__v === filter.__v
+        ) {
+          simulateConcurrentAnswer = false;
+          session.answers.push({
+            questionId: secondQuestionId,
+            selectedOption: correctOption,
+            isCorrect: true,
+            answeredAt: new Date(),
+          });
+          session.__v += 1;
+          return null;
+        }
+        if (
+          session._id.toString() !== filter._id ||
+          session.quiz.toString() !== filter.quiz ||
+          session.status !== filter.status ||
+          session.__v !== filter.__v ||
+          hasAnswer
+        ) {
+          return null;
+        }
+        session.answers.push(update.$push.answers);
+        session.__v += update.$inc.__v;
+        if (update.$set) {
+          session.status = update.$set.status as "completed";
+          session.completedAt = update.$set.completedAt;
+        }
+        return session;
+      },
+    }),
+  });
+
+  const app = express();
+  app.use(express.json());
+  app.use("/api", quizRouter);
+  const server = app.listen(0);
+
+  try {
+    await new Promise<void>((resolve) => server.once("listening", resolve));
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const url = `http://127.0.0.1:${address.port}/api/quizzes/${quizId}/answer`;
+    const submit = (input: Record<string, string>) => fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(input),
+    });
+
+    const invalidOptionResponse = await submit({
+      sessionId,
+      questionId,
+      selectedOption: invalidOption,
+    });
+    assert.equal(invalidOptionResponse.status, 400);
+    assert.equal(session.answers.length, 0);
+
+    const incorrectResponse = await submit({
+      sessionId,
+      questionId,
+      selectedOption: incorrectOption,
+    });
+    assert.equal(incorrectResponse.status, 200);
+    assert.deepEqual(await incorrectResponse.json(), {
+      isCorrect: false,
+      correctAnswer: correctOption,
+    });
+    assert.equal(session.answers.length, 2);
+
+    const duplicateResponse = await submit({
+      sessionId,
+      questionId,
+      selectedOption: correctOption,
+    });
+    assert.equal(duplicateResponse.status, 409);
+
+    const correctResponse = await submit({
+      sessionId,
+      questionId: thirdQuestionId,
+      selectedOption: correctOption,
+    });
+    assert.equal(correctResponse.status, 200);
+    assert.deepEqual(await correctResponse.json(), {
+      isCorrect: true,
+      correctAnswer: correctOption,
+    });
+    assert.equal(session.status, "completed");
+    assert.ok(session.completedAt instanceof Date);
+
+    const completedResponse = await submit({
+      sessionId,
+      questionId,
+      selectedOption: correctOption,
+    });
+    assert.equal(completedResponse.status, 409);
+
+    const invalidBodyResponse = await submit({
+      sessionId,
+      questionId,
+      selectedOption: "not-an-option-id",
+    });
+    assert.equal(invalidBodyResponse.status, 400);
+  } finally {
+    QuizSessionModel.findOne = originalFindOne;
+    QuizSessionModel.findOneAndUpdate = originalFindOneAndUpdate;
     server.closeAllConnections();
     await new Promise<void>((resolve, reject) => {
       server.close((error) => (error ? reject(error) : resolve()));
