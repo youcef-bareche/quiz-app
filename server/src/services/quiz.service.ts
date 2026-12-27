@@ -380,7 +380,7 @@ function isDuplicateKeyError(error: unknown): boolean {
   );
 }
 
-async function saveAttemptIfMissing(
+async function upsertAttemptIfMissing(
   session: InstanceType<typeof QuizSessionModel>,
   result: ReturnType<typeof getSessionResult>,
 ): Promise<boolean> {
@@ -389,11 +389,8 @@ async function saveAttemptIfMissing(
   }
 
   const filter = { session: session._id.toString() };
-  if (await AttemptModel.exists(filter)) {
-    return false;
-  }
-
-  const attempt = new AttemptModel({
+  const attemptAlreadyExists = Boolean(await AttemptModel.exists(filter));
+  const attemptData = {
     session: session._id,
     user: session.user,
     quiz: session.quiz,
@@ -422,23 +419,35 @@ async function saveAttemptIfMissing(
     correctAnswers: result.score,
     totalQuestions: result.totalQuestions,
     percentage: result.percentage,
-  });
+  };
 
+  const upsert = () =>
+    AttemptModel.findOneAndUpdate(
+      filter,
+      { $setOnInsert: attemptData },
+      {
+        upsert: true,
+        new: true,
+        runValidators: true,
+      },
+    ).exec();
+
+  let upsertedAttempt;
   try {
-    await attempt.save();
-    return true;
+    upsertedAttempt = await upsert();
   } catch (error) {
     if (!isDuplicateKeyError(error)) {
       throw error;
     }
 
-    const existingAttempt = await AttemptModel.exists(filter);
-    if (existingAttempt) {
-      return false;
-    }
-
-    throw error;
+    upsertedAttempt = await upsert();
   }
+
+  if (!upsertedAttempt) {
+    throw new Error("Attempt upsert did not return a document.");
+  }
+
+  return !attemptAlreadyExists;
 }
 
 const completeQuizSession = async (sessionId: string) => {
@@ -449,7 +458,7 @@ const completeQuizSession = async (sessionId: string) => {
     }
     if (session.status !== "in_progress") {
       const result = getSessionResult(session);
-      if (await saveAttemptIfMissing(session, result)) {
+      if (await upsertAttemptIfMissing(session, result)) {
         return { status: "completed" as const, ...result };
       }
 
@@ -484,7 +493,7 @@ const completeQuizSession = async (sessionId: string) => {
       continue;
     }
 
-    await saveAttemptIfMissing(session, result);
+    await upsertAttemptIfMissing(session, result);
 
     return {
       status: "completed" as const,

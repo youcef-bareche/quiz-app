@@ -1411,7 +1411,7 @@ test("POST /quiz-sessions/:sessionId/complete saves authenticated results and om
   const originalFindById = QuizSessionModel.findById;
   const originalFindOneAndUpdate = QuizSessionModel.findOneAndUpdate;
   const originalAttemptExists = AttemptModel.exists;
-  const originalAttemptSave = AttemptModel.prototype.save;
+  const originalAttemptFindOneAndUpdate = AttemptModel.findOneAndUpdate;
   const quizId = new Types.ObjectId();
   const userId = new Types.ObjectId();
   const questionId = new Types.ObjectId();
@@ -1508,7 +1508,8 @@ test("POST /quiz-sessions/:sessionId/complete saves authenticated results and om
     ],
   ]);
   const savedAttempts: InstanceType<typeof AttemptModel>[] = [];
-  let failRecoveryAttemptSave = true;
+  let failRecoveryAttemptUpsert = true;
+  let attemptUpsertCount = 0;
 
   Object.defineProperty(QuizSessionModel, "findById", {
     configurable: true,
@@ -1541,6 +1542,40 @@ test("POST /quiz-sessions/:sessionId/complete saves authenticated results and om
       },
     }),
   });
+  Object.defineProperty(AttemptModel, "findOneAndUpdate", {
+    configurable: true,
+    writable: true,
+    value: (
+      filter: { session: Types.ObjectId },
+      update: { $setOnInsert: Record<string, unknown> },
+      options: { upsert: boolean; new: boolean; runValidators: boolean },
+    ) => ({
+      exec: async () => {
+        attemptUpsertCount += 1;
+        const sessionId = filter.session.toString();
+        assert.deepEqual(options, {
+          upsert: true,
+          new: true,
+          runValidators: true,
+        });
+        if (sessionId === recoverySessionId && failRecoveryAttemptUpsert) {
+          failRecoveryAttemptUpsert = false;
+          throw new Error("Attempt upsert failed");
+        }
+
+        const existingAttempt = savedAttempts.find(
+          (attempt) => attempt.session.toString() === sessionId,
+        );
+        if (existingAttempt) {
+          return existingAttempt;
+        }
+
+        const attempt = new AttemptModel(update.$setOnInsert);
+        savedAttempts.push(attempt);
+        return attempt;
+      },
+    }),
+  });
   Object.defineProperty(AttemptModel, "exists", {
     configurable: true,
     writable: true,
@@ -1549,19 +1584,6 @@ test("POST /quiz-sessions/:sessionId/complete saves authenticated results and om
         ? { _id: filter.session }
         : null,
   });
-  AttemptModel.prototype.save = async function (
-    this: InstanceType<typeof AttemptModel>,
-  ) {
-    if (
-      this.session.toString() === recoverySessionId &&
-      failRecoveryAttemptSave
-    ) {
-      failRecoveryAttemptSave = false;
-      throw new Error("Attempt save failed");
-    }
-    savedAttempts.push(this);
-    return this;
-  };
 
   const app = makeAdminApp();
   const server = app.listen(0);
@@ -1605,6 +1627,7 @@ test("POST /quiz-sessions/:sessionId/complete saves authenticated results and om
     assert.equal(sessions.get(authenticatedSessionId)?.status, "completed");
     assert.ok(sessions.get(authenticatedSessionId)?.completedAt instanceof Date);
     assert.equal(savedAttempts.length, 1);
+    assert.equal(savedAttempts[0].session.toString(), authenticatedSessionId);
     assert.equal(savedAttempts[0].user.toString(), userId.toString());
     assert.equal(savedAttempts[0].correctAnswers, 2);
     assert.equal(savedAttempts[0].totalQuestions, 2);
@@ -1623,10 +1646,12 @@ test("POST /quiz-sessions/:sessionId/complete saves authenticated results and om
     assert.equal(sessions.get(recoverySessionId)?.status, "completed");
     assert.equal(savedAttempts.length, 1);
 
+    const callsBeforeRecovery = attemptUpsertCount;
     const recoveredResponse = await complete(recoverySessionId);
     assert.equal(recoveredResponse.status, 200);
     assert.equal(savedAttempts.length, 2);
     assert.equal(savedAttempts[1].session.toString(), recoverySessionId);
+    assert.equal(attemptUpsertCount, callsBeforeRecovery + 1);
 
     const anonymousResponse = await complete(anonymousSessionId);
     assert.equal(anonymousResponse.status, 200);
@@ -1643,7 +1668,7 @@ test("POST /quiz-sessions/:sessionId/complete saves authenticated results and om
     QuizSessionModel.findById = originalFindById;
     QuizSessionModel.findOneAndUpdate = originalFindOneAndUpdate;
     AttemptModel.exists = originalAttemptExists;
-    AttemptModel.prototype.save = originalAttemptSave;
+    AttemptModel.findOneAndUpdate = originalAttemptFindOneAndUpdate;
     server.closeAllConnections();
     await new Promise<void>((resolve, reject) => {
       server.close((error) => (error ? reject(error) : resolve()));
