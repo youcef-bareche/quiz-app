@@ -51,3 +51,11 @@ export const authenticate: RequestHandler = async (req, res, next) => {
   };
   next();
 };
+
+export const optionalAuthenticate: RequestHandler = (req, res, next) => {
+  if (!req.get("Authorization")) {
+    return next();
+  }
+
+  return authenticate(req, res, next);
+};

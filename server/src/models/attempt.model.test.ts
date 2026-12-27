@@ -3,11 +3,18 @@ import test from "node:test";
 import { Error as MongooseError, Types } from "mongoose";
 import { AttemptModel } from "./attempt.model.js";
 
-function makeAttempt(options: { includeSnapshot?: boolean; includeUser?: boolean } = {}) {
+function makeAttempt(
+  options: {
+    includeSnapshot?: boolean;
+    includeUser?: boolean;
+    includeSession?: boolean;
+  } = {},
+) {
   const questionId = new Types.ObjectId();
   const optionId = new Types.ObjectId();
 
   return new AttemptModel({
+    ...(options.includeSession !== false && { session: new Types.ObjectId() }),
     ...(options.includeUser !== false && { user: new Types.ObjectId() }),
     quiz: new Types.ObjectId(),
     answers: [
@@ -46,6 +53,14 @@ test("requires an authenticated user to persist an attempt", async () => {
   await assert.rejects(makeAttempt({ includeUser: false }).validate(), (error: unknown) => {
     assert.ok(error instanceof MongooseError.ValidationError);
     assert.ok(error.errors.user);
+    return true;
+  });
+});
+
+test("requires a source session for an attempt", async () => {
+  await assert.rejects(makeAttempt({ includeSession: false }).validate(), (error: unknown) => {
+    assert.ok(error instanceof MongooseError.ValidationError);
+    assert.ok(error.errors.session);
     return true;
   });
 });

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
-import express from "express";
+import express, { type ErrorRequestHandler } from "express";
 import jwt from "jsonwebtoken";
 import { Types } from "mongoose";
 import { QuizModel } from "../models/quiz.model.js";
@@ -45,10 +45,16 @@ function makeAdminApp() {
   const app = express();
   app.use(express.json());
   app.use((req, _res, next) => {
-    req.headers.authorization = `Bearer ${adminToken}`;
+    if (req.header("x-test-anonymous") !== "true") {
+      req.headers.authorization = `Bearer ${adminToken}`;
+    }
     next();
   });
   app.use("/api", quizRouter);
+  const testErrorHandler: ErrorRequestHandler = (_error, _req, res, _next) => {
+    res.sendStatus(500);
+  };
+  app.use(testErrorHandler);
   return app;
 }
 
@@ -1167,6 +1173,7 @@ test("POST /quizzes/:quizId/begin starts a published quiz without exposing answe
     assert.equal(response.status, 200);
     const responseBody = await response.json();
     assert.equal(responseBody.sessionId, createdSession?._id.toString());
+    assert.equal(createdSession?.user?.toString(), adminUser._id.toString());
     assert.equal(responseBody.questions[0].text, "Quiz question");
     assert.equal(responseBody.questions[0].order, 0);
     assert.ok(!("correctAnswer" in responseBody.questions[0]));
@@ -1179,6 +1186,13 @@ test("POST /quizzes/:quizId/begin starts a published quiz without exposing answe
       createdSession?.questions[0].options[0].optionId.toString(),
       question.options[0]._id.toString(),
     );
+
+    const anonymousResponse = await fetch(url, {
+      method: "POST",
+      headers: { "x-test-anonymous": "true" },
+    });
+    assert.equal(anonymousResponse.status, 200);
+    assert.equal(createdSession?.user, undefined);
 
     quiz.isPublished = false;
     const unpublishedResponse = await fetch(url, { method: "POST" });
@@ -1396,6 +1410,7 @@ test("POST /quizzes/:quizId/answer returns feedback and rejects invalid or dupli
 test("POST /quiz-sessions/:sessionId/complete saves authenticated results and omits session internals", async () => {
   const originalFindById = QuizSessionModel.findById;
   const originalFindOneAndUpdate = QuizSessionModel.findOneAndUpdate;
+  const originalAttemptExists = AttemptModel.exists;
   const originalAttemptSave = AttemptModel.prototype.save;
   const quizId = new Types.ObjectId();
   const userId = new Types.ObjectId();
@@ -1436,6 +1451,7 @@ test("POST /quiz-sessions/:sessionId/complete saves authenticated results and om
     });
   const incompleteSessionId = new Types.ObjectId().toString();
   const authenticatedSessionId = new Types.ObjectId().toString();
+  const recoverySessionId = new Types.ObjectId().toString();
   const anonymousSessionId = new Types.ObjectId().toString();
   const sessions = new Map([
     [
@@ -1450,6 +1466,21 @@ test("POST /quiz-sessions/:sessionId/complete saves authenticated results and om
       authenticatedSessionId,
       makeSession(
         authenticatedSessionId,
+        [
+          { questionId, selectedOption: correctOptionId, isCorrect: true },
+          {
+            questionId: secondQuestionId,
+            selectedOption: anotherCorrectOptionId,
+            isCorrect: true,
+          },
+        ],
+        userId,
+      ),
+    ],
+    [
+      recoverySessionId,
+      makeSession(
+        recoverySessionId,
         [
           { questionId, selectedOption: correctOptionId, isCorrect: true },
           {
@@ -1477,6 +1508,7 @@ test("POST /quiz-sessions/:sessionId/complete saves authenticated results and om
     ],
   ]);
   const savedAttempts: InstanceType<typeof AttemptModel>[] = [];
+  let failRecoveryAttemptSave = true;
 
   Object.defineProperty(QuizSessionModel, "findById", {
     configurable: true,
@@ -1509,7 +1541,24 @@ test("POST /quiz-sessions/:sessionId/complete saves authenticated results and om
       },
     }),
   });
-  AttemptModel.prototype.save = async function () {
+  Object.defineProperty(AttemptModel, "exists", {
+    configurable: true,
+    writable: true,
+    value: async (filter: { session: string }) =>
+      savedAttempts.some((attempt) => attempt.session.toString() === filter.session)
+        ? { _id: filter.session }
+        : null,
+  });
+  AttemptModel.prototype.save = async function (
+    this: InstanceType<typeof AttemptModel>,
+  ) {
+    if (
+      this.session.toString() === recoverySessionId &&
+      failRecoveryAttemptSave
+    ) {
+      failRecoveryAttemptSave = false;
+      throw new Error("Attempt save failed");
+    }
     savedAttempts.push(this);
     return this;
   };
@@ -1569,12 +1618,22 @@ test("POST /quiz-sessions/:sessionId/complete saves authenticated results and om
     assert.equal(duplicateResponse.status, 409);
     assert.equal(savedAttempts.length, 1);
 
+    const failedAttemptResponse = await complete(recoverySessionId);
+    assert.equal(failedAttemptResponse.status, 500);
+    assert.equal(sessions.get(recoverySessionId)?.status, "completed");
+    assert.equal(savedAttempts.length, 1);
+
+    const recoveredResponse = await complete(recoverySessionId);
+    assert.equal(recoveredResponse.status, 200);
+    assert.equal(savedAttempts.length, 2);
+    assert.equal(savedAttempts[1].session.toString(), recoverySessionId);
+
     const anonymousResponse = await complete(anonymousSessionId);
     assert.equal(anonymousResponse.status, 200);
     const anonymousResult = await anonymousResponse.json();
     assert.equal(anonymousResult.score, 1);
     assert.equal(anonymousResult.percentage, 50);
-    assert.equal(savedAttempts.length, 1);
+    assert.equal(savedAttempts.length, 2);
 
     const missingResponse = await complete(new Types.ObjectId().toString());
     assert.equal(missingResponse.status, 404);
@@ -1583,6 +1642,7 @@ test("POST /quiz-sessions/:sessionId/complete saves authenticated results and om
   } finally {
     QuizSessionModel.findById = originalFindById;
     QuizSessionModel.findOneAndUpdate = originalFindOneAndUpdate;
+    AttemptModel.exists = originalAttemptExists;
     AttemptModel.prototype.save = originalAttemptSave;
     server.closeAllConnections();
     await new Promise<void>((resolve, reject) => {

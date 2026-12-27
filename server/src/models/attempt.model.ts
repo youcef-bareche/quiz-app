@@ -57,6 +57,12 @@ const attemptAnswerSchema = new Schema(
 
 const attemptSchema = new Schema(
   {
+    session: {
+      type: Schema.Types.ObjectId,
+      ref: "QuizSession",
+      required: true,
+      unique: true,
+    },
     user: {
       type: Schema.Types.ObjectId,
       ref: "User",

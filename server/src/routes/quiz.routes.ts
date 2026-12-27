@@ -29,7 +29,7 @@ import {
   quizQuestionAssignmentValidator,
   quizQuestionOrderValidator,
 } from "../validators/quiz-question.validator.js";
-import { authenticate } from "../middleware/authenticate.js";
+import { authenticate, optionalAuthenticate } from "../middleware/authenticate.js";
 import { requireAdmin } from "../middleware/require-admin.js";
 
 export const quizRouter = Router();
@@ -72,7 +72,7 @@ quizRouter.patch(
   validateBody(quizQuestionOrderValidator),
   patchQuizQuestionOrder,
 );
-quizRouter.post("/quizzes/:quizId/begin", postBeginQuiz);
+quizRouter.post("/quizzes/:quizId/begin", optionalAuthenticate, postBeginQuiz);
 quizRouter.post(
   "/quizzes/:quizId/answer",
   validateBody(quizAnswerValidator),

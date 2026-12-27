@@ -345,6 +345,102 @@ const submitQuizAnswer = async (
   }
 };
 
+function getSessionResult(session: InstanceType<typeof QuizSessionModel>) {
+  const answers = session.answers.map((answer) => {
+    const question = session.questions.find((item) =>
+      item.questionId.equals(answer.questionId)
+    );
+    if (!question) {
+      throw new Error("Completed session contains an unknown answer.");
+    }
+
+    return {
+      questionId: answer.questionId,
+      selectedOption: answer.selectedOption,
+      isCorrect: question.correctAnswer.equals(answer.selectedOption),
+    };
+  });
+  const score = answers.reduce((total, answer) => total + Number(answer.isCorrect), 0);
+  const totalQuestions = session.questions.length;
+
+  return {
+    score,
+    totalQuestions,
+    percentage: totalQuestions === 0 ? 0 : (score / totalQuestions) * 100,
+    answers,
+  };
+}
+
+function isDuplicateKeyError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    error.code === 11000
+  );
+}
+
+async function saveAttemptIfMissing(
+  session: InstanceType<typeof QuizSessionModel>,
+  result: ReturnType<typeof getSessionResult>,
+): Promise<boolean> {
+  if (!session.user) {
+    return false;
+  }
+
+  const filter = { session: session._id.toString() };
+  if (await AttemptModel.exists(filter)) {
+    return false;
+  }
+
+  const attempt = new AttemptModel({
+    session: session._id,
+    user: session.user,
+    quiz: session.quiz,
+    answers: session.questions.map((question) => {
+      const answer = session.answers.find((item) =>
+        item.questionId.equals(question.questionId)
+      );
+      if (!answer) {
+        throw new Error("Completed session is missing an answer.");
+      }
+
+      return {
+        question: question.questionId,
+        questionSnapshot: {
+          text: question.text,
+          options: question.options.map((option) => ({
+            optionId: option.optionId,
+            text: option.text,
+          })),
+          correctAnswer: question.correctAnswer,
+        },
+        selectedOption: answer.selectedOption,
+        isCorrect: answer.selectedOption.equals(question.correctAnswer),
+      };
+    }),
+    correctAnswers: result.score,
+    totalQuestions: result.totalQuestions,
+    percentage: result.percentage,
+  });
+
+  try {
+    await attempt.save();
+    return true;
+  } catch (error) {
+    if (!isDuplicateKeyError(error)) {
+      throw error;
+    }
+
+    const existingAttempt = await AttemptModel.exists(filter);
+    if (existingAttempt) {
+      return false;
+    }
+
+    throw error;
+  }
+}
+
 const completeQuizSession = async (sessionId: string) => {
   for (;;) {
     const session = await QuizSessionModel.findById(sessionId).exec();
@@ -352,6 +448,11 @@ const completeQuizSession = async (sessionId: string) => {
       return { status: "session-not-found" as const };
     }
     if (session.status !== "in_progress") {
+      const result = getSessionResult(session);
+      if (await saveAttemptIfMissing(session, result)) {
+        return { status: "completed" as const, ...result };
+      }
+
       return { status: "session-completed" as const };
     }
     if (
@@ -365,16 +466,7 @@ const completeQuizSession = async (sessionId: string) => {
       return { status: "incomplete" as const };
     }
 
-    const score = session.questions.reduce((count, question) => {
-      const answer = session.answers.find((item) =>
-        item.questionId.equals(question.questionId)
-      );
-      return count + Number(
-        answer?.selectedOption.equals(question.correctAnswer) ?? false,
-      );
-    }, 0);
-    const totalQuestions = session.questions.length;
-    const percentage = totalQuestions === 0 ? 0 : (score / totalQuestions) * 100;
+    const result = getSessionResult(session);
     const completedAt = new Date();
     const completedSession = await QuizSessionModel.findOneAndUpdate(
       {
@@ -392,49 +484,11 @@ const completeQuizSession = async (sessionId: string) => {
       continue;
     }
 
-    if (session.user) {
-      await new AttemptModel({
-        user: session.user,
-        quiz: session.quiz,
-        answers: session.questions.map((question) => {
-          const answer = session.answers.find((item) =>
-            item.questionId.equals(question.questionId)
-          );
-          if (!answer) {
-            throw new Error("Completed session is missing an answer.");
-          }
-          return {
-            question: question.questionId,
-            questionSnapshot: {
-              text: question.text,
-              options: question.options.map((option) => ({
-                optionId: option.optionId,
-                text: option.text,
-              })),
-              correctAnswer: question.correctAnswer,
-            },
-            selectedOption: answer.selectedOption,
-            isCorrect: answer.selectedOption.equals(question.correctAnswer),
-          };
-        }),
-        correctAnswers: score,
-        totalQuestions,
-        percentage,
-      }).save();
-    }
+    await saveAttemptIfMissing(session, result);
 
     return {
       status: "completed" as const,
-      score,
-      totalQuestions,
-      percentage,
-      answers: completedSession.answers.map((answer) => ({
-        questionId: answer.questionId,
-        selectedOption: answer.selectedOption,
-        isCorrect: session.questions.find((question) =>
-          question.questionId.equals(answer.questionId)
-        )?.correctAnswer.equals(answer.selectedOption) ?? false,
-      })),
+      ...result,
     };
   }
 };

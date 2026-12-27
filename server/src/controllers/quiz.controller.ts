@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { Types } from "mongoose";
 import {
   quizIdValidator,
   type QuizPublicationInput,
@@ -237,7 +238,8 @@ export const postBeginQuiz = async (
     return;
   }
 
-  const result = await beginQuiz(quizIdResult.data);
+  const userId = req.user ? new Types.ObjectId(req.user.id) : undefined;
+  const result = await beginQuiz(quizIdResult.data, userId);
   if (!result) {
     res.status(404).json({ message: "Quiz not found" });
     return;
