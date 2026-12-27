@@ -1,13 +1,56 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { after } from "node:test";
 import express from "express";
+import jwt from "jsonwebtoken";
 import { Types } from "mongoose";
 import { QuizModel } from "../models/quiz.model.js";
 import { QuestionModel } from "../models/question.model.js";
 import { QuizQuestionModel } from "../models/quiz-question.model.js";
 import { QuizSessionModel } from "../models/quiz-session.model.js";
 import { AttemptModel } from "../models/attempt.model.js";
+import { UserModel } from "../models/user.model.js";
 import { quizRouter } from "./quiz.routes.js";
+
+const originalJwtSecret = process.env.JWT_SECRET;
+const testJwtSecret = "quiz-routes-test-secret-that-is-32chars";
+const adminUser = new UserModel({
+  username: "test-admin",
+  email: "test-admin@example.com",
+  password: "not-used",
+  isAdmin: true,
+});
+const originalUserFindById = UserModel.findById;
+process.env.JWT_SECRET = testJwtSecret;
+
+Object.defineProperty(UserModel, "findById", {
+  configurable: true,
+  writable: true,
+  value: () => ({
+    select: () => ({ exec: async () => adminUser }),
+  }),
+});
+
+after(() => {
+  UserModel.findById = originalUserFindById;
+  if (originalJwtSecret === undefined) {
+    delete process.env.JWT_SECRET;
+  } else {
+    process.env.JWT_SECRET = originalJwtSecret;
+  }
+});
+
+const adminToken = jwt.sign({ sub: adminUser.id }, testJwtSecret);
+
+function makeAdminApp() {
+  const app = express();
+  app.use(express.json());
+  app.use((req, _res, next) => {
+    req.headers.authorization = `Bearer ${adminToken}`;
+    next();
+  });
+  app.use("/api", quizRouter);
+  return app;
+}
 
 test("GET /quizzes returns published quizzes", async () => {
   const originalFind = QuizModel.find;
@@ -29,8 +72,7 @@ test("GET /quizzes returns published quizzes", async () => {
     },
   });
 
-  const app = express();
-  app.use("/api", quizRouter);
+  const app = makeAdminApp();
   const server = app.listen(0);
 
   try {
@@ -138,8 +180,7 @@ test("GET /quizzes/:quizId returns the matching quiz or 404 when missing", async
     }),
   });
 
-  const app = express();
-  app.use("/api", quizRouter);
+  const app = makeAdminApp();
   const server = app.listen(0);
 
   try {
@@ -202,9 +243,7 @@ test("POST /quizzes creates an unpublished quiz with the placeholder creator", a
     return this;
   };
 
-  const app = express();
-  app.use(express.json());
-  app.use("/api", quizRouter);
+  const app = makeAdminApp();
   const server = app.listen(0);
 
   try {
@@ -259,9 +298,7 @@ test("PUT /quizzes/:quizId updates title and description only", async () => {
     return this;
   };
 
-  const app = express();
-  app.use(express.json());
-  app.use("/api", quizRouter);
+  const app = makeAdminApp();
   const server = app.listen(0);
 
   try {
@@ -337,8 +374,7 @@ test("DELETE /quizzes/:quizId deletes a quiz or returns the appropriate error", 
     },
   });
 
-  const app = express();
-  app.use("/api", quizRouter);
+  const app = makeAdminApp();
   const server = app.listen(0);
 
   try {
@@ -395,9 +431,7 @@ test("PATCH /quizzes/:quizId/publication publishes and unpublishes a quiz", asyn
     return this;
   };
 
-  const app = express();
-  app.use(express.json());
-  app.use("/api", quizRouter);
+  const app = makeAdminApp();
   const server = app.listen(0);
 
   try {
@@ -520,9 +554,7 @@ test("POST /quizzes/:quizId/questions assigns a question and shifts later orders
     return this;
   };
 
-  const app = express();
-  app.use(express.json());
-  app.use("/api", quizRouter);
+  const app = makeAdminApp();
   const server = app.listen(0);
 
   try {
@@ -672,8 +704,7 @@ test("DELETE /quizzes/:quizId/questions/:questionId removes only the quiz assign
     },
   });
 
-  const app = express();
-  app.use("/api", quizRouter);
+  const app = makeAdminApp();
   const server = app.listen(0);
 
   try {
@@ -789,9 +820,7 @@ test("PATCH /quizzes/:quizId/questions/:questionId reorders the assignment", asy
     return this;
   };
 
-  const app = express();
-  app.use(express.json());
-  app.use("/api", quizRouter);
+  const app = makeAdminApp();
   const server = app.listen(0);
 
   try {
@@ -877,9 +906,7 @@ test("POST /questions creates a standalone question using the correct option ind
     return this;
   };
 
-  const app = express();
-  app.use(express.json());
-  app.use("/api", quizRouter);
+  const app = makeAdminApp();
   const server = app.listen(0);
 
   try {
@@ -928,9 +955,7 @@ test("POST /questions creates a standalone question using the correct option ind
 });
 
 test("PUT /questions/:questionId rejects a malformed question ID", async () => {
-  const app = express();
-  app.use(express.json());
-  app.use("/api", quizRouter);
+  const app = makeAdminApp();
   const server = app.listen(0);
 
   try {
@@ -978,9 +1003,7 @@ test("PUT /questions/:questionId replaces question data and stores the correct o
     return this;
   };
 
-  const app = express();
-  app.use(express.json());
-  app.use("/api", quizRouter);
+  const app = makeAdminApp();
   const server = app.listen(0);
 
   try {
@@ -1040,9 +1063,7 @@ test("DELETE /questions/:questionId deletes a question and handles invalid or mi
     value: async () => questionToDelete,
   });
 
-  const app = express();
-  app.use(express.json());
-  app.use("/api", quizRouter);
+  const app = makeAdminApp();
   const server = app.listen(0);
 
   try {
@@ -1133,8 +1154,7 @@ test("POST /quizzes/:quizId/begin starts a published quiz without exposing answe
     },
   });
 
-  const app = express();
-  app.use("/api", quizRouter);
+  const app = makeAdminApp();
   const server = app.listen(0);
 
   try {
@@ -1296,9 +1316,7 @@ test("POST /quizzes/:quizId/answer returns feedback and rejects invalid or dupli
     }),
   });
 
-  const app = express();
-  app.use(express.json());
-  app.use("/api", quizRouter);
+  const app = makeAdminApp();
   const server = app.listen(0);
 
   try {
@@ -1496,8 +1514,7 @@ test("POST /quiz-sessions/:sessionId/complete saves authenticated results and om
     return this;
   };
 
-  const app = express();
-  app.use("/api", quizRouter);
+  const app = makeAdminApp();
   const server = app.listen(0);
 
   try {

@@ -29,30 +29,46 @@ import {
   quizQuestionAssignmentValidator,
   quizQuestionOrderValidator,
 } from "../validators/quiz-question.validator.js";
+import { authenticate } from "../middleware/authenticate.js";
+import { requireAdmin } from "../middleware/require-admin.js";
 
 export const quizRouter = Router();
 
-quizRouter.post("/quizzes", validateBody(quizValidator), postQuiz);
+quizRouter.post("/quizzes", authenticate, requireAdmin, validateBody(quizValidator), postQuiz);
 quizRouter.get("/quizzes", getQuizzes);
 quizRouter.get("/quizzes/:quizId", getQuiz);
-quizRouter.put("/quizzes/:quizId", validateBody(updateQuizValidator), putQuiz);
-quizRouter.delete("/quizzes/:quizId", deleteQuizById);
+quizRouter.put(
+  "/quizzes/:quizId",
+  authenticate,
+  requireAdmin,
+  validateBody(updateQuizValidator),
+  putQuiz,
+);
+quizRouter.delete("/quizzes/:quizId", authenticate, requireAdmin, deleteQuizById);
 quizRouter.patch(
   "/quizzes/:quizId/publication",
+  authenticate,
+  requireAdmin,
   validateBody(quizPublicationValidator),
   patchQuizPublication,
 );
 quizRouter.post(
   "/quizzes/:quizId/questions",
+  authenticate,
+  requireAdmin,
   validateBody(quizQuestionAssignmentValidator),
   postQuizQuestion,
 );
 quizRouter.delete(
   "/quizzes/:quizId/questions/:questionId",
+  authenticate,
+  requireAdmin,
   deleteQuizQuestion,
 );
 quizRouter.patch(
   "/quizzes/:quizId/questions/:questionId",
+  authenticate,
+  requireAdmin,
   validateBody(quizQuestionOrderValidator),
   patchQuizQuestionOrder,
 );
@@ -66,6 +82,23 @@ quizRouter.post(
   "/quiz-sessions/:sessionId/complete",
   postCompleteQuizSession,
 );
-quizRouter.post("/questions", validateBody(questionValidator), postQuestion);
-quizRouter.put("/questions/:questionId", validateBody(updateQuestionValidator), putQuestion);
-quizRouter.delete("/questions/:questionId", deleteQuestionById);
+quizRouter.post(
+  "/questions",
+  authenticate,
+  requireAdmin,
+  validateBody(questionValidator),
+  postQuestion,
+);
+quizRouter.put(
+  "/questions/:questionId",
+  authenticate,
+  requireAdmin,
+  validateBody(updateQuestionValidator),
+  putQuestion,
+);
+quizRouter.delete(
+  "/questions/:questionId",
+  authenticate,
+  requireAdmin,
+  deleteQuestionById,
+);
