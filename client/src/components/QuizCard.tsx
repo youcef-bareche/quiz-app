@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import type { Quiz } from "../features/quizzes/types.js";
 
 type QuizCardProps = {
@@ -6,10 +7,12 @@ type QuizCardProps = {
 
 function QuizCard({ quiz }: QuizCardProps) {
   return (
-    <article>
-      <h2>{quiz.title}</h2>
-      <p>{quiz.description}</p>
-    </article>
+    <Link to={`/quizzes/${quiz._id}`}>  
+        <article>
+        <h2>{quiz.title}</h2>
+        <p>{quiz.description}</p>
+        </article>
+    </Link>
   );
 }
 
