@@ -15,4 +15,11 @@ type Option = {
     _id: string;
     text: string;
 }
-export type { Quiz, Question, Option };
+
+type QuizSession = {
+    quiz: Quiz;
+    sessionId: string;
+    questions: Question[];
+}
+
+export type { Quiz, Question, Option, QuizSession };
