@@ -19,6 +19,8 @@ test("validates an anonymous session with question and option snapshots", async 
   await session.validate();
   assert.equal(session.status, "in_progress");
   assert.equal(session.answers.length, 0);
+  assert.equal(session.currentQuestionIndex, 0);
+  assert.equal(session.selectedOptions.length, 0);
   assert.equal(session.completedAt, null);
   assert.ok(session.startedAt instanceof Date);
 });

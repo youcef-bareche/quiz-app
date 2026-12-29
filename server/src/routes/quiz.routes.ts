@@ -11,6 +11,7 @@ import {
   patchQuizQuestionOrder,
   postBeginQuiz,
   postQuizAnswer,
+  patchQuizSessionProgress,
   postCompleteQuizSession,
   getMyAttempts,
   getAttempt,
@@ -24,6 +25,7 @@ import { validateBody } from "../middleware/validate-body.js";
 import quizValidator, {
   quizPublicationValidator,
   quizAnswerValidator,
+  quizSessionProgressValidator,
   updateQuizValidator,
 } from "../validators/quiz.validator.js";
 import questionValidator, { updateQuestionValidator } from "../validators/question.validator.js";
@@ -81,6 +83,12 @@ quizRouter.post(
   "/quizzes/:quizId/answer",
   validateBody(quizAnswerValidator),
   postQuizAnswer,
+);
+quizRouter.patch(
+  "/quiz-sessions/:sessionId/progress",
+  authenticate,
+  validateBody(quizSessionProgressValidator),
+  patchQuizSessionProgress,
 );
 quizRouter.post(
   "/quiz-sessions/:sessionId/complete",

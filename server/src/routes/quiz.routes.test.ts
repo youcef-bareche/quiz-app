@@ -1402,6 +1402,7 @@ test("POST /quizzes/:quizId/begin starts a published quiz without exposing answe
   const originalFindOne = QuizModel.findOne;
   const originalQuizQuestionFind = QuizQuestionModel.find;
   const originalQuestionFind = QuestionModel.find;
+  const originalSessionFindOne = QuizSessionModel.findOne;
   const originalSessionSave = QuizSessionModel.prototype.save;
   const quiz = new QuizModel({
     title: "Begin quiz",
@@ -1421,6 +1422,7 @@ test("POST /quizzes/:quizId/begin starts a published quiz without exposing answe
   });
   let quizToBegin: InstanceType<typeof QuizModel> | null = quiz;
   let createdSession: InstanceType<typeof QuizSessionModel> | undefined;
+  let sessionToResume: InstanceType<typeof QuizSessionModel> | null = null;
 
   Object.defineProperty(QuizModel, "findOne", {
     configurable: true,
@@ -1447,6 +1449,16 @@ test("POST /quizzes/:quizId/begin starts a published quiz without exposing answe
         in: () => ({
           exec: async () => [question],
         }),
+      }),
+    }),
+  });
+  Object.defineProperty(QuizSessionModel, "findOne", {
+    configurable: true,
+    writable: true,
+    value: (filter: Record<string, unknown>) => ({
+      sort: () => ({
+        exec: async () =>
+          filter.user?.toString() === adminUser.id ? sessionToResume : null,
       }),
     }),
   });
@@ -1486,6 +1498,44 @@ test("POST /quizzes/:quizId/begin starts a published quiz without exposing answe
       question.options[0]._id.toString(),
     );
 
+    const selectedOption = question.options[0]._id;
+    const laterQuestionId = new Types.ObjectId();
+    const laterOptionId = new Types.ObjectId();
+    createdSession!.questions.push({
+      questionId: laterQuestionId,
+      order: 1,
+      text: "Later question",
+      options: [{ optionId: laterOptionId, text: "Later option" }],
+      correctAnswer: laterOptionId,
+    });
+    createdSession!.currentQuestionIndex = 1;
+    createdSession!.selectedOptions.push({
+      questionId: laterQuestionId,
+      selectedOption: laterOptionId,
+    });
+    createdSession!.answers.push({
+      questionId: question._id,
+      selectedOption,
+      isCorrect: true,
+    });
+    sessionToResume = createdSession!;
+
+    const resumedResponse = await fetch(url, { method: "POST" });
+    assert.equal(resumedResponse.status, 200);
+    const resumedBody = await resumedResponse.json();
+    assert.equal(resumedBody.sessionId, createdSession?._id.toString());
+    assert.equal(resumedBody.currentQuestionIndex, 1);
+    assert.deepEqual(resumedBody.selectedOptions, [{
+      questionId: laterQuestionId.toString(),
+      selectedOption: laterOptionId.toString(),
+    }]);
+    assert.deepEqual(resumedBody.answers, [{
+      questionId: question._id.toString(),
+      selectedOption: selectedOption.toString(),
+      isCorrect: true,
+      correctAnswer: question.correctAnswer.toString(),
+    }]);
+
     const anonymousResponse = await fetch(url, {
       method: "POST",
       headers: { "x-test-anonymous": "true" },
@@ -1515,7 +1565,122 @@ test("POST /quizzes/:quizId/begin starts a published quiz without exposing answe
     QuizModel.findOne = originalFindOne;
     QuizQuestionModel.find = originalQuizQuestionFind;
     QuestionModel.find = originalQuestionFind;
+    QuizSessionModel.findOne = originalSessionFindOne;
     QuizSessionModel.prototype.save = originalSessionSave;
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+    });
+  }
+});
+
+test("PATCH /quiz-sessions/:sessionId/progress saves progress for its authenticated owner", async () => {
+  const originalFindOne = QuizSessionModel.findOne;
+  const originalSave = QuizSessionModel.prototype.save;
+  const questionId = new Types.ObjectId();
+  const secondQuestionId = new Types.ObjectId();
+  const selectedOption = new Types.ObjectId();
+  const secondOptionId = new Types.ObjectId();
+  const session = new QuizSessionModel({
+    quiz: new Types.ObjectId(),
+    user: new Types.ObjectId(adminUser.id),
+    questions: [{
+      questionId,
+      order: 0,
+      text: "Progress question",
+      options: [{ optionId: selectedOption, text: "Option" }],
+      correctAnswer: selectedOption,
+    }, {
+      questionId: secondQuestionId,
+      order: 1,
+      text: "Second question",
+      options: [{ optionId: secondOptionId, text: "Another option" }],
+      correctAnswer: secondOptionId,
+    }],
+  });
+  let requestedFilter: Record<string, unknown> | undefined;
+  let saveCount = 0;
+
+  Object.defineProperty(QuizSessionModel, "findOne", {
+    configurable: true,
+    writable: true,
+    value: (filter: Record<string, unknown>) => {
+      requestedFilter = filter;
+      return {
+        exec: async () =>
+          filter.user?.toString() === adminUser.id ? session : null,
+      };
+    },
+  });
+  Object.defineProperty(QuizSessionModel.prototype, "save", {
+    configurable: true,
+    writable: true,
+    value: async function (this: InstanceType<typeof QuizSessionModel>) {
+      saveCount += 1;
+      return this;
+    },
+  });
+
+  const app = makeAdminApp();
+  const server = app.listen(0);
+
+  try {
+    await new Promise<void>((resolve) => server.once("listening", resolve));
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const url = `http://127.0.0.1:${address.port}/api/quiz-sessions/${session._id}/progress`;
+    const body = {
+      currentQuestionIndex: 1,
+      selectedOptions: [{
+        questionId: questionId.toString(),
+        selectedOption: selectedOption.toString(),
+      }],
+    };
+
+    const response = await fetch(url, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+    assert.equal(response.status, 204);
+    assert.deepEqual(requestedFilter, {
+      _id: session._id.toString(),
+      user: new Types.ObjectId(adminUser.id),
+    });
+    assert.equal(session.currentQuestionIndex, 1);
+    assert.equal(session.selectedOptions.length, 1);
+    assert.equal(session.selectedOptions[0].selectedOption.toString(), selectedOption.toString());
+
+    const invalidResponse = await fetch(url, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        ...body,
+        selectedOptions: [{
+          questionId: questionId.toString(),
+          selectedOption: new Types.ObjectId().toString(),
+        }],
+      }),
+    });
+    assert.equal(invalidResponse.status, 400);
+    assert.deepEqual(await invalidResponse.json(), {
+      message: "Invalid quiz session progress",
+    });
+    assert.equal(saveCount, 1);
+
+    const anonymousResponse = await fetch(url, {
+      method: "PATCH",
+      headers: {
+        "content-type": "application/json",
+        "x-test-anonymous": "true",
+      },
+      body: JSON.stringify(body),
+    });
+    assert.equal(anonymousResponse.status, 401);
+  } finally {
+    QuizSessionModel.findOne = originalFindOne;
+    QuizSessionModel.prototype.save = originalSave;
     server.closeAllConnections();
     await new Promise<void>((resolve, reject) => {
       server.close((error) => (error ? reject(error) : resolve()));

@@ -5,6 +5,7 @@ import {
   type QuizPublicationInput,
   type Quiz,
   type QuizAnswerInput,
+  type QuizSessionProgressInput,
   type UpdateQuizInput,
 } from "../validators/quiz.validator.js";
 import type {
@@ -24,6 +25,7 @@ import {
   beginQuiz,
   submitQuizAnswer,
   completeQuizSession,
+  saveQuizSessionProgress,
   getAttemptsForUser,
   getAttemptById,
 } from "../services/quiz.service.js";
@@ -366,6 +368,42 @@ export const postQuizAnswer = async (
     isCorrect: result.isCorrect,
     correctAnswer: result.correctAnswer,
   });
+};
+
+export const patchQuizSessionProgress = async (
+  req: Request<{ sessionId: string }, {}, QuizSessionProgressInput>,
+  res: Response,
+) => {
+  if (!req.user) {
+    res.status(401).json({ message: "Unauthorized" });
+    return;
+  }
+
+  const sessionIdResult = quizIdValidator.safeParse(req.params.sessionId);
+  if (!sessionIdResult.success) {
+    res.status(400).json({ message: "Invalid quiz session ID" });
+    return;
+  }
+
+  const result = await saveQuizSessionProgress(
+    sessionIdResult.data,
+    new Types.ObjectId(req.user.id),
+    req.body,
+  );
+  if (result.status === "session-not-found") {
+    res.status(404).json({ message: "Quiz session not found" });
+    return;
+  }
+  if (result.status === "session-completed") {
+    res.status(409).json({ message: "Quiz session is already completed" });
+    return;
+  }
+  if (result.status === "invalid-progress") {
+    res.status(400).json({ message: "Invalid quiz session progress" });
+    return;
+  }
+
+  res.sendStatus(204);
 };
 
 export const postCompleteQuizSession = async (

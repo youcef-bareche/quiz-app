@@ -17,10 +17,23 @@ type Option = {
     text: string;
 }
 
+type QuizSessionSelection = {
+    questionId: string;
+    selectedOption: string;
+}
+
+type QuizSessionAnswer = QuizSessionSelection & {
+    isCorrect: boolean;
+    correctAnswer: string;
+}
+
 type QuizSession = {
     quiz: Quiz;
     sessionId: string;
     questions: Question[];
+    currentQuestionIndex: number;
+    selectedOptions: QuizSessionSelection[];
+    answers: QuizSessionAnswer[];
 }
 
 type QuizDetails = {
@@ -32,6 +45,11 @@ type SubmitQuizAnswerInput = {
     sessionId: string;
     questionId: string;
     selectedOption: string;
+}
+
+type UpdateQuizSessionProgressInput = {
+    currentQuestionIndex: number;
+    selectedOptions: QuizSessionSelection[];
 }
 
 type QuizAnswerResult = {
@@ -49,9 +67,12 @@ export type {
     Quiz,
     Question,
     Option,
+    QuizSessionSelection,
+    QuizSessionAnswer,
     QuizSession,
     QuizDetails,
     SubmitQuizAnswerInput,
+    UpdateQuizSessionProgressInput,
     QuizAnswerResult,
     QuizCompletionResult,
 };

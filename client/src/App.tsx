@@ -1,5 +1,6 @@
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import HomePage from "./pages/HomePage";
+import LoginPage from "./pages/LoginPage";
 import QuizDetailsPage from "./pages/QuizDetailsPage";
 import TakeQuizPage from "./pages/TakeQuizPage";
 
@@ -8,6 +9,7 @@ function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<HomePage />} />
+        <Route path="/login" element={<LoginPage />} />
         <Route path="/quizzes/:quizId" element={<QuizDetailsPage />} />
         <Route path="/quizzes/:quizId/take" element={<TakeQuizPage />} />
       </Routes>

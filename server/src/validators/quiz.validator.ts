@@ -16,8 +16,16 @@ export const quizAnswerValidator = z.object({
   questionId: quizIdValidator,
   selectedOption: quizIdValidator,
 });
+export const quizSessionProgressValidator = z.object({
+  currentQuestionIndex: z.number().int().nonnegative(),
+  selectedOptions: z.array(z.object({
+    questionId: quizIdValidator,
+    selectedOption: quizIdValidator,
+  })),
+});
 export type UpdateQuizInput = Quiz;
 export type QuizPublicationInput = z.infer<typeof quizPublicationValidator>;
 export type QuizAnswerInput = z.infer<typeof quizAnswerValidator>;
+export type QuizSessionProgressInput = z.infer<typeof quizSessionProgressValidator>;
 
 export default quizValidator;

@@ -4,6 +4,7 @@ import { QuestionModel } from "../models/question.model.js";
 import { QuizQuestionModel } from "../models/quiz-question.model.js";
 import { QuizSessionModel } from "../models/quiz-session.model.js";
 import { QuizModel } from "../models/quiz.model.js";
+import type { QuizSessionProgressInput } from "../validators/quiz.validator.js";
 
 const createQuiz = async (
   title: string,
@@ -231,6 +232,19 @@ const beginQuiz = async (quizId: string, userId?: Types.ObjectId) => {
     return null;
   }
 
+  if (userId) {
+    const existingSession = await QuizSessionModel.findOne({
+      quiz: quiz._id,
+      user: userId,
+      status: "in_progress",
+    })
+      .sort({ startedAt: -1 })
+      .exec();
+    if (existingSession) {
+      return serializeQuizSession(quiz, existingSession);
+    }
+  }
+
   const assignments = await QuizQuestionModel.find({ quizId })
     .sort({ order: 1 })
     .exec();
@@ -274,19 +288,100 @@ const beginQuiz = async (quizId: string, userId?: Types.ObjectId) => {
   });
   await session.save();
 
-  return {
-    quiz,
-    sessionId: session._id,
-    questions: orderedQuestions.map(({ questionId, order, text, options }) => ({
-      _id: questionId,
-      order,
-      text,
-      options: options.map(({ optionId, text: optionText }) => ({
-        _id: optionId,
-        text: optionText,
-      })),
+  return serializeQuizSession(quiz, session);
+};
+
+const serializeQuizSession = (
+  quiz: InstanceType<typeof QuizModel>,
+  session: InstanceType<typeof QuizSessionModel>,
+) => ({
+  quiz,
+  sessionId: session._id.toString(),
+  currentQuestionIndex: session.currentQuestionIndex,
+  selectedOptions: session.selectedOptions.map(({ questionId, selectedOption }) => ({
+    questionId: questionId.toString(),
+    selectedOption: selectedOption.toString(),
+  })),
+  answers: session.answers.map((answer) => {
+    const question = session.questions.find((item) =>
+      item.questionId.equals(answer.questionId)
+    );
+    if (!question) {
+      throw new Error("Quiz session contains an answer for an unknown question.");
+    }
+
+    return {
+      questionId: answer.questionId.toString(),
+      selectedOption: answer.selectedOption.toString(),
+      isCorrect: answer.isCorrect,
+      correctAnswer: question.correctAnswer.toString(),
+    };
+  }),
+  questions: session.questions.map(({ questionId, order, text, options }) => ({
+    _id: questionId,
+    order,
+    text,
+    options: options.map(({ optionId, text: optionText }) => ({
+      _id: optionId,
+      text: optionText,
     })),
-  };
+  })),
+});
+
+const saveQuizSessionProgress = async (
+  sessionId: string,
+  userId: Types.ObjectId,
+  input: QuizSessionProgressInput,
+) => {
+  const session = await QuizSessionModel.findOne({
+    _id: sessionId,
+    user: userId,
+  }).exec();
+  if (!session) {
+    return { status: "session-not-found" as const };
+  }
+  if (session.status !== "in_progress") {
+    return { status: "session-completed" as const };
+  }
+  if (input.currentQuestionIndex >= session.questions.length) {
+    return { status: "invalid-progress" as const };
+  }
+
+  const selectedQuestionIds = new Set<string>();
+  const selections = [];
+  for (const selection of input.selectedOptions) {
+    if (selectedQuestionIds.has(selection.questionId)) {
+      return { status: "invalid-progress" as const };
+    }
+    selectedQuestionIds.add(selection.questionId);
+
+    const question = session.questions.find(
+      (item) => item.questionId.toString() === selection.questionId,
+    );
+    const optionIsValid = question?.options.some(
+      (option) => option.optionId.toString() === selection.selectedOption,
+    );
+    const existingAnswer = session.answers.find(
+      (answer) => answer.questionId.toString() === selection.questionId,
+    );
+    if (
+      !question ||
+      !optionIsValid ||
+      (existingAnswer && !existingAnswer.selectedOption.equals(selection.selectedOption))
+    ) {
+      return { status: "invalid-progress" as const };
+    }
+
+    selections.push({
+      questionId: new Types.ObjectId(selection.questionId),
+      selectedOption: new Types.ObjectId(selection.selectedOption),
+    });
+  }
+
+  session.currentQuestionIndex = input.currentQuestionIndex;
+  session.set("selectedOptions", selections);
+  await session.save();
+  return { status: "updated" as const };
 };
 
 const submitQuizAnswer = async (
@@ -529,6 +624,7 @@ export {
   removeQuestionFromQuiz,
   updateQuestionOrder,
   beginQuiz,
+  saveQuizSessionProgress,
   submitQuizAnswer,
   completeQuizSession,
 };

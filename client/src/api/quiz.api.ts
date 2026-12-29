@@ -5,6 +5,7 @@ import type {
   QuizDetails,
   QuizSession,
   SubmitQuizAnswerInput,
+  UpdateQuizSessionProgressInput,
 } from "../features/quizzes/types.js";
 import apiFetch from "./client.js";
 
@@ -37,5 +38,15 @@ export const completeQuizSession = async (
 ): Promise<QuizCompletionResult> => {
   return apiFetch<QuizCompletionResult>(`/quiz-sessions/${sessionId}/complete`, {
     method: "POST",
+  });
+};
+
+export const updateQuizSessionProgress = async (
+  sessionId: string,
+  progress: UpdateQuizSessionProgressInput,
+): Promise<void> => {
+  return apiFetch<void>(`/quiz-sessions/${sessionId}/progress`, {
+    method: "PATCH",
+    body: JSON.stringify(progress),
   });
 };

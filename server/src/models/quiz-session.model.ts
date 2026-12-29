@@ -75,6 +75,21 @@ const sessionAnswerSchema = new Schema(
   { _id: false },
 );
 
+const sessionSelectionSchema = new Schema(
+  {
+    questionId: {
+      type: Schema.Types.ObjectId,
+      ref: "Question",
+      required: true,
+    },
+    selectedOption: {
+      type: Schema.Types.ObjectId,
+      required: true,
+    },
+  },
+  { _id: false },
+);
+
 const quizSessionSchema = new Schema(
   {
     quiz: {
@@ -93,6 +108,17 @@ const quizSessionSchema = new Schema(
     },
     answers: {
       type: [sessionAnswerSchema],
+      required: true,
+      default: [],
+    },
+    currentQuestionIndex: {
+      type: Number,
+      required: true,
+      min: 0,
+      default: 0,
+    },
+    selectedOptions: {
+      type: [sessionSelectionSchema],
       required: true,
       default: [],
     },
