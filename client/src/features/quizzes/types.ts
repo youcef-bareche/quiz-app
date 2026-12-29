@@ -22,4 +22,35 @@ type QuizSession = {
     questions: Question[];
 }
 
-export type { Quiz, Question, Option, QuizSession };
+type QuizDetails = {
+    quiz: Quiz;
+    questions: Question[];
+}
+
+type SubmitQuizAnswerInput = {
+    sessionId: string;
+    questionId: string;
+    selectedOption: string;
+}
+
+type QuizAnswerResult = {
+    isCorrect: boolean;
+    correctAnswer: string;
+}
+
+type QuizCompletionResult = {
+    score: number;
+    totalQuestions: number;
+    percentage: number;
+}
+
+export type {
+    Quiz,
+    Question,
+    Option,
+    QuizSession,
+    QuizDetails,
+    SubmitQuizAnswerInput,
+    QuizAnswerResult,
+    QuizCompletionResult,
+};

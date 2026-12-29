@@ -524,7 +524,7 @@ test("GET /quizzes/:quizId returns the matching quiz or 404 when missing", async
   }
 });
 
-test("POST /quizzes creates an unpublished quiz with the placeholder creator", async () => {
+test("POST /quizzes creates an unpublished quiz with the authenticated admin as creator", async () => {
   const originalSave = QuizModel.prototype.save;
   let savedQuiz: InstanceType<typeof QuizModel> | undefined;
 
@@ -552,11 +552,11 @@ test("POST /quizzes creates an unpublished quiz with the placeholder creator", a
     assert.equal(responseBody.message, "Quiz created successfully");
     assert.equal(responseBody.quiz.title, "Test quiz");
     assert.equal(responseBody.quiz.description, "Test description");
-    assert.equal(responseBody.quiz.createdBy, "000000000000000000000001");
+    assert.equal(responseBody.quiz.createdBy, adminUser.id);
     assert.equal(responseBody.quiz.isPublished, false);
     assert.equal(savedQuiz?.title, "Test quiz");
     assert.equal(savedQuiz?.description, "Test description");
-    assert.equal(savedQuiz?.createdBy.toString(), "000000000000000000000001");
+    assert.equal(savedQuiz?.createdBy.toString(), adminUser.id);
     assert.equal(savedQuiz?.isPublished, false);
   } finally {
     QuizModel.prototype.save = originalSave;

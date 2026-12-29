@@ -29,8 +29,17 @@ import {
 } from "../services/quiz.service.js";
 
 export const postQuiz = async (req: Request<{}, {}, Quiz>, res: Response) => {
+  if (!req.user) {
+    res.status(401).json({ message: "Unauthorized" });
+    return;
+  }
+
   const { title, description } = req.body;
-  const quiz = await createQuiz(title, description);
+  const quiz = await createQuiz(
+    title,
+    description,
+    new Types.ObjectId(req.user.id),
+  );
 
   res.status(201).json({
     message: "Quiz created successfully",

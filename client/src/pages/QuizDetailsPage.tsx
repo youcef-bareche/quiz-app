@@ -1,11 +1,11 @@
 import { useParams } from "react-router-dom";
 import { getQuizById } from "../api/quiz.api";
-import type { Quiz } from "../features/quizzes/types";
+import type { QuizDetails } from "../features/quizzes/types";
 import { useQuery } from "@tanstack/react-query";
 
 function QuizDetailsPage() {
   const { quizId } = useParams<{ quizId: string }>();
-  const {data: quiz, isPending, isError, error} = useQuery<Quiz>({
+  const {data: quizDetails, isPending, isError, error} = useQuery<QuizDetails>({
     queryKey: ["quiz", quizId],
     queryFn: () => getQuizById(quizId!),
     enabled: Boolean(quizId),
@@ -21,8 +21,9 @@ function QuizDetailsPage() {
 
   return (
     <main>
-      <h1>{quiz.title}</h1>
-      <p>{quiz.description}</p>
+      <h1>{quizDetails.quiz.title}</h1>
+      <p>{quizDetails.quiz.description}</p>
+      <p>Questions: {quizDetails.questions.length}</p>
     </main>
   );
 }

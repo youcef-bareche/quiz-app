@@ -5,17 +5,17 @@ import { QuizQuestionModel } from "../models/quiz-question.model.js";
 import { QuizSessionModel } from "../models/quiz-session.model.js";
 import { QuizModel } from "../models/quiz.model.js";
 
-const PLACEHOLDER_CREATED_BY = new Types.ObjectId("000000000000000000000001");
-
-const createQuiz = async (title: string, description: string | undefined) => {
+const createQuiz = async (
+  title: string,
+  description: string | undefined,
+  createdBy: Types.ObjectId,
+) => {
   const quiz = new QuizModel({
     title,
     description,
-    createdBy: PLACEHOLDER_CREATED_BY,
+    createdBy,
     isPublished: false,
   });
-  // Temporary placeholder creator skips the admin lookup until authentication is wired.
-  quiz.$locals.skipAdminCheck = true;
   await quiz.save();
   return quiz;
 };
