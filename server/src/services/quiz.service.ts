@@ -40,7 +40,7 @@ const getAttemptById = async (attemptId: string, userId: Types.ObjectId) =>
     .exec();
 
 const getQuizById = async (quizId: string) => {
-  const quiz = await QuizModel.findById(quizId).exec();
+  const quiz = await QuizModel.findOne({ _id: quizId, isPublished: true }).exec();
   if (!quiz) {
     return null;
   }
@@ -226,12 +226,9 @@ const updateQuestionOrder = async (
 };
 
 const beginQuiz = async (quizId: string, userId?: Types.ObjectId) => {
-  const quiz = await QuizModel.findById(quizId).exec();
+  const quiz = await QuizModel.findOne({ _id: quizId, isPublished: true }).exec();
   if (!quiz) {
     return null;
-  }
-  if (!quiz.isPublished) {
-    return { quiz, questions: [] };
   }
 
   const assignments = await QuizQuestionModel.find({ quizId })

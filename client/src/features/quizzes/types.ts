@@ -2,6 +2,7 @@ type Quiz = {
     _id: string;
     title: string;
     description: string;
+    isPublished: boolean;
 }
 
 type Question = {

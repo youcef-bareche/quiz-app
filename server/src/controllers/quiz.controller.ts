@@ -320,10 +320,6 @@ export const postBeginQuiz = async (
     res.status(404).json({ message: "Quiz not found" });
     return;
   }
-  if (!result.quiz.isPublished) {
-    res.status(403).json({ message: "Quiz is not published" });
-    return;
-  }
 
   res.status(200).json(result);
 };

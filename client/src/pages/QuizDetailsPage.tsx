@@ -1,10 +1,11 @@
-import { useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { getQuizById } from "../api/quiz.api";
 import type { QuizDetails } from "../features/quizzes/types";
 import { useQuery } from "@tanstack/react-query";
 
 function QuizDetailsPage() {
   const { quizId } = useParams<{ quizId: string }>();
+  const navigate = useNavigate();
   const {data: quizDetails, isPending, isError, error} = useQuery<QuizDetails>({
     queryKey: ["quiz", quizId],
     queryFn: () => getQuizById(quizId!),
@@ -24,6 +25,13 @@ function QuizDetailsPage() {
       <h1>{quizDetails.quiz.title}</h1>
       <p>{quizDetails.quiz.description}</p>
       <p>Questions: {quizDetails.questions.length}</p>
+      <button
+        type="button"
+        onClick={() => navigate(`/quizzes/${quizId}/take`)}
+        disabled={!quizId}
+      >
+        Begin quiz
+      </button>
     </main>
   );
 }

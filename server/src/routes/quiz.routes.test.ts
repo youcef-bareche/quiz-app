@@ -387,8 +387,8 @@ test("GET /quizzes returns published quizzes", async () => {
   }
 });
 
-test("GET /quizzes/:quizId returns the matching quiz or 404 when missing", async () => {
-  const originalFindById = QuizModel.findById;
+test("GET /quizzes/:quizId returns published quizzes only", async () => {
+  const originalFindOne = QuizModel.findOne;
   const originalQuizQuestionFind = QuizQuestionModel.find;
   const originalQuestionFind = QuestionModel.find;
   const quiz = new QuizModel({
@@ -423,19 +423,21 @@ test("GET /quizzes/:quizId returns the matching quiz or 404 when missing", async
     }),
   ];
   let quizToFind: InstanceType<typeof QuizModel> | null = quiz;
-  let requestedId: string | undefined;
+  let quizFilter: Record<string, unknown> | undefined;
   let assignmentFilter: Record<string, unknown> | undefined;
   let assignmentSort: Record<string, number> | undefined;
   let questionField: string | undefined;
   let questionIds: Types.ObjectId[] | undefined;
   let questionProjection: string | undefined;
 
-  Object.defineProperty(QuizModel, "findById", {
+  Object.defineProperty(QuizModel, "findOne", {
     configurable: true,
     writable: true,
-    value: (id: string) => {
-      requestedId = id;
-      return { exec: async () => quizToFind };
+    value: (filter: Record<string, unknown>) => {
+      quizFilter = filter;
+      return {
+        exec: async () => quizToFind?.isPublished ? quizToFind : null,
+      };
     },
   });
   Object.defineProperty(QuizQuestionModel, "find", {
@@ -497,7 +499,10 @@ test("GET /quizzes/:quizId returns the matching quiz or 404 when missing", async
     assert.ok(responseBody.questions.every(
       (question: Record<string, unknown>) => !("correctAnswer" in question),
     ));
-    assert.equal(requestedId, "507f1f77bcf86cd799439011");
+    assert.deepEqual(quizFilter, {
+      _id: "507f1f77bcf86cd799439011",
+      isPublished: true,
+    });
     assert.deepEqual(assignmentFilter, { quizId: "507f1f77bcf86cd799439011" });
     assert.deepEqual(assignmentSort, { order: 1 });
     assert.equal(questionProjection, "-correctAnswer");
@@ -509,12 +514,17 @@ test("GET /quizzes/:quizId returns the matching quiz or 404 when missing", async
         .map(({ questionId }) => questionId),
     );
 
+    quiz.isPublished = false;
+    const unpublishedResponse = await fetch(url);
+    assert.equal(unpublishedResponse.status, 404);
+    assert.deepEqual(await unpublishedResponse.json(), { message: "Quiz not found" });
+
     quizToFind = null;
     const missingResponse = await fetch(url);
     assert.equal(missingResponse.status, 404);
     assert.deepEqual(await missingResponse.json(), { message: "Quiz not found" });
   } finally {
-    QuizModel.findById = originalFindById;
+    QuizModel.findOne = originalFindOne;
     QuizQuestionModel.find = originalQuizQuestionFind;
     QuestionModel.find = originalQuestionFind;
     server.closeAllConnections();
@@ -1389,7 +1399,7 @@ test("DELETE /questions/:questionId deletes a question and handles invalid or mi
 });
 
 test("POST /quizzes/:quizId/begin starts a published quiz without exposing answers", async () => {
-  const originalFindById = QuizModel.findById;
+  const originalFindOne = QuizModel.findOne;
   const originalQuizQuestionFind = QuizQuestionModel.find;
   const originalQuestionFind = QuestionModel.find;
   const originalSessionSave = QuizSessionModel.prototype.save;
@@ -1412,10 +1422,15 @@ test("POST /quizzes/:quizId/begin starts a published quiz without exposing answe
   let quizToBegin: InstanceType<typeof QuizModel> | null = quiz;
   let createdSession: InstanceType<typeof QuizSessionModel> | undefined;
 
-  Object.defineProperty(QuizModel, "findById", {
+  Object.defineProperty(QuizModel, "findOne", {
     configurable: true,
     writable: true,
-    value: () => ({ exec: async () => quizToBegin }),
+    value: (filter: Record<string, unknown>) => ({
+      exec: async () =>
+        filter.isPublished === true && quizToBegin?.isPublished
+          ? quizToBegin
+          : null,
+    }),
   });
   Object.defineProperty(QuizQuestionModel, "find", {
     configurable: true,
@@ -1480,9 +1495,9 @@ test("POST /quizzes/:quizId/begin starts a published quiz without exposing answe
 
     quiz.isPublished = false;
     const unpublishedResponse = await fetch(url, { method: "POST" });
-    assert.equal(unpublishedResponse.status, 403);
+    assert.equal(unpublishedResponse.status, 404);
     assert.deepEqual(await unpublishedResponse.json(), {
-      message: "Quiz is not published",
+      message: "Quiz not found",
     });
 
     quizToBegin = null;
@@ -1497,7 +1512,7 @@ test("POST /quizzes/:quizId/begin starts a published quiz without exposing answe
     assert.equal(invalidResponse.status, 400);
     assert.deepEqual(await invalidResponse.json(), { message: "Invalid quiz ID" });
   } finally {
-    QuizModel.findById = originalFindById;
+    QuizModel.findOne = originalFindOne;
     QuizQuestionModel.find = originalQuizQuestionFind;
     QuestionModel.find = originalQuestionFind;
     QuizSessionModel.prototype.save = originalSessionSave;
