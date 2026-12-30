@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import {
   beginQuiz,
   completeQuizSession,
@@ -20,6 +20,7 @@ import type {
   QuizCompletionResult,
   QuizSession,
 } from "../features/quizzes/types";
+import "./TakeQuizPage.css";
 
 function TakeQuizPage() {
   const { quizId } = useParams<{ quizId: string }>();
@@ -161,15 +162,58 @@ function TakeQuizPage() {
   };
 
   if (quizSessionQuery.isPending) {
-    return <p>Loading quiz details...</p>;
+    return (
+      <div className="quiz-page">
+        <header className="home-header">
+          <Link className="home-brand" to="/" aria-label="Quiz App home">
+            <span className="brand-mark">Q</span>
+            <span>Quiz App</span>
+          </Link>
+        </header>
+        <main className="quiz-loading" aria-label="Loading quiz">
+          <div />
+          <div />
+          <div />
+        </main>
+      </div>
+    );
   }
 
   if (quizSessionQuery.isError) {
-    return <p role="alert">Error: {quizSessionQuery.error.message}</p>;
+    return (
+      <div className="quiz-page">
+        <header className="home-header">
+          <Link className="home-brand" to="/" aria-label="Quiz App home">
+            <span className="brand-mark">Q</span>
+            <span>Quiz App</span>
+          </Link>
+        </header>
+        <main className="quiz-state" role="alert">
+          <span>Quiz unavailable</span>
+          <h1>Something went wrong.</h1>
+          <p>{quizSessionQuery.error.message}</p>
+          <Link to="/">← Back to quizzes</Link>
+        </main>
+      </div>
+    );
   }
 
   if (!quizSessionQuery.data || !activeProgress) {
-    return <p>Restoring quiz progress...</p>;
+    return (
+      <div className="quiz-page">
+        <header className="home-header">
+          <Link className="home-brand" to="/" aria-label="Quiz App home">
+            <span className="brand-mark">Q</span>
+            <span>Quiz App</span>
+          </Link>
+        </header>
+        <main className="quiz-loading" aria-label="Restoring quiz progress">
+          <div />
+          <div />
+          <div />
+        </main>
+      </div>
+    );
   }
 
   const quizSession = activeProgress.quizSession;
@@ -178,24 +222,54 @@ function TakeQuizPage() {
   if (activeProgress.completionResult) {
     const result = activeProgress.completionResult;
     return (
-      <main>
-        <h1>{quizSession.quiz.title}</h1>
-        <h2>Quiz complete</h2>
-        <p>
-          Score: {result.score} of {result.totalQuestions}
-        </p>
-        <p>Result: {result.percentage}%</p>
-      </main>
+      <div className="quiz-page">
+        <header className="home-header">
+          <Link className="home-brand" to="/" aria-label="Quiz App home">
+            <span className="brand-mark">Q</span>
+            <span>Quiz App</span>
+          </Link>
+          <Link className="login-link" to="/">
+            All quizzes
+            <span aria-hidden="true">↗</span>
+          </Link>
+        </header>
+        <main className="quiz-result">
+          <div className="quiz-result-heading">
+            <span>Final result</span>
+            <span>{quizSession.quiz.title}</span>
+          </div>
+          <div className="quiz-result-score">
+            <h1>{result.percentage}<span>%</span></h1>
+            <div>
+              <span>Score</span>
+              <strong>{result.score} / {result.totalQuestions}</strong>
+            </div>
+          </div>
+          <Link className="quiz-result-link" to="/">
+            <span>Try another quiz</span>
+            <span aria-hidden="true">↗</span>
+          </Link>
+        </main>
+      </div>
     );
   }
 
   if (questions.length === 0) {
     return (
-      <main>
-        <h1>{quizSession.quiz.title}</h1>
-        <p>{quizSession.quiz.description}</p>
-        <p>This quiz has no questions.</p>
-      </main>
+      <div className="quiz-page">
+        <header className="home-header">
+          <Link className="home-brand" to="/" aria-label="Quiz App home">
+            <span className="brand-mark">Q</span>
+            <span>Quiz App</span>
+          </Link>
+        </header>
+        <main className="quiz-state">
+          <span>{quizSession.quiz.title}</span>
+          <h1>This quiz has no questions.</h1>
+          <p>{quizSession.quiz.description}</p>
+          <Link to="/">← Back to quizzes</Link>
+        </main>
+      </div>
     );
   }
 
@@ -275,6 +349,15 @@ function TakeQuizPage() {
   };
 
   const goToQuestion = (index: number) => {
+    if (
+      index < 0 ||
+      index >= questions.length ||
+      (index > activeProgress.currentQuestionIndex &&
+        !activeProgress.submittedAnswers[currentQuestion._id])
+    ) {
+      return;
+    }
+
     updateProgress({
       ...activeProgress,
       currentQuestionIndex: index,
@@ -282,98 +365,176 @@ function TakeQuizPage() {
   };
 
   return (
-    <main>
-      <h1>{quizSession.quiz.title}</h1>
-      <p>{quizSession.quiz.description}</p>
-      <p>
-        Question {activeProgress.currentQuestionIndex + 1} of {questions.length}
-      </p>
-      <progress
-        value={Object.keys(activeProgress.submittedAnswers).length}
-        max={questions.length}
-        aria-label="Quiz completion progress"
-      />
-      <section aria-label={`Question ${activeProgress.currentQuestionIndex + 1}`}>
-        <h2>{currentQuestion.text}</h2>
-        <fieldset
-          disabled={Boolean(submittedAnswer) || isInteractionPending}
-        >
-          <legend>Select an answer</legend>
-          {currentQuestion.options.map((option) => (
-            <label key={option._id}>
-              <input
-                type="radio"
-                name={`question-${currentQuestion._id}`}
-                value={option._id}
-                checked={selectedOption === option._id}
-                onChange={() => handleSelectOption(option._id)}
-              />
-              {option.text}
-            </label>
-          ))}
-        </fieldset>
-      </section>
-      {submittedAnswer ? (
-        <p role="status">
-          {submittedAnswer.isCorrect
-            ? "Correct!"
-            : `Incorrect. Correct answer: ${correctOption?.text ?? "unavailable"}`}
-        </p>
-      ) : (
-        <button
-          type="button"
-          onClick={handleSubmitAnswer}
-          disabled={!selectedOption || isInteractionPending}
-        >
-          {submitAnswerMutation.isPending ? "Submitting..." : "Submit answer"}
-        </button>
-      )}
-      {submitAnswerMutation.isError &&
-        answerErrorQuestionId === currentQuestion._id && (
-          <p role="alert">Error: {submitAnswerMutation.error.message}</p>
-        )}
-      {storageWarning && <p role="alert">{storageWarning}</p>}
-      {saveProgressMutation.isError && (
-        <p role="alert">
-          Progress was not saved to your account:{" "}
-          {saveProgressMutation.error.message}
-        </p>
-      )}
-      <nav aria-label="Question navigation">
-        <button
-          type="button"
-          onClick={() => goToQuestion(activeProgress.currentQuestionIndex - 1)}
-          disabled={activeProgress.currentQuestionIndex === 0 || isInteractionPending}
-        >
-          Previous
-        </button>
-        <button
-          type="button"
-          onClick={() => goToQuestion(activeProgress.currentQuestionIndex + 1)}
-          disabled={
-            !submittedAnswer ||
-            activeProgress.currentQuestionIndex === questions.length - 1 ||
-            isInteractionPending
-          }
-        >
-          Next
-        </button>
-      </nav>
-      {allQuestionsSubmitted && (
-        <section>
-          <button
-            type="button"
-            onClick={handleCompleteQuiz}
-            disabled={completeQuizMutation.isPending}
+    <div className="quiz-page">
+      <header className="home-header quiz-header">
+        <Link className="home-brand" to="/" aria-label="Quiz App home">
+          <span className="brand-mark">Q</span>
+          <span>Quiz App</span>
+        </Link>
+        <span className="quiz-header-title">{quizSession.quiz.title}</span>
+      </header>
+
+      <main className="quiz-main">
+        <section className="quiz-progress-section" aria-label="Quiz progress">
+          <div className="quiz-progress-meta">
+            <span>
+              Question {String(activeProgress.currentQuestionIndex + 1).padStart(2, "0")}
+            </span>
+            <span>{String(questions.length).padStart(2, "0")} total</span>
+          </div>
+          <div
+            className="quiz-progress-track"
+            role="progressbar"
+            aria-label="Quiz completion progress"
+            aria-valuemin={0}
+            aria-valuemax={questions.length}
+            aria-valuenow={Object.keys(activeProgress.submittedAnswers).length}
           >
-            {completeQuizMutation.isPending ? "Completing quiz..." : "Complete quiz"}
-          </button>
+            {questions.map((question, index) => (
+              <span
+                key={question._id}
+                className={[
+                  "quiz-progress-step",
+                  index === activeProgress.currentQuestionIndex ? "is-current" : "",
+                  activeProgress.submittedAnswers[question._id] ? "is-answered" : "",
+                ].filter(Boolean).join(" ")}
+                aria-label={`Go to question ${index + 1}`}
+              >
+                {index + 1}
+              </span>
+            ))}
+          </div>
+        </section>
+
+        <section
+          className="quiz-question"
+          aria-label={`Question ${activeProgress.currentQuestionIndex + 1}`}
+        >
+          <div className="quiz-question-number" aria-hidden="true">
+            {String(activeProgress.currentQuestionIndex + 1).padStart(2, "0")}
+          </div>
+          <h1>{currentQuestion.text}</h1>
+
+          <fieldset
+            className="quiz-options"
+            disabled={Boolean(submittedAnswer) || isInteractionPending}
+          >
+            <legend>Select an answer</legend>
+            {currentQuestion.options.map((option, index) => {
+              const isSelected = selectedOption === option._id;
+              const isCorrectAnswer =
+                Boolean(submittedAnswer) && submittedAnswer.correctAnswer === option._id;
+              const isIncorrectSelection =
+                Boolean(submittedAnswer) &&
+                isSelected &&
+                !submittedAnswer.isCorrect;
+
+              return (
+                <label
+                  key={option._id}
+                  className={[
+                    "quiz-option",
+                    isSelected ? "is-selected" : "",
+                    isCorrectAnswer ? "is-correct" : "",
+                    isIncorrectSelection ? "is-incorrect" : "",
+                  ].filter(Boolean).join(" ")}
+                >
+                  <input
+                    type="radio"
+                    name={`question-${currentQuestion._id}`}
+                    value={option._id}
+                    checked={isSelected}
+                    onChange={() => handleSelectOption(option._id)}
+                  />
+                  <span className="quiz-option-letter">
+                    {String.fromCharCode(65 + index)}
+                  </span>
+                  <span className="quiz-option-text">{option.text}</span>
+                  <span className="quiz-option-mark" aria-hidden="true">
+                    {isCorrectAnswer ? "✓" : isIncorrectSelection ? "×" : "↗"}
+                  </span>
+                </label>
+              );
+            })}
+          </fieldset>
+        </section>
+
+        <section className="quiz-actions" aria-label="Answer actions">
+          {submittedAnswer ? (
+            <div
+              className={`quiz-answer-status ${submittedAnswer.isCorrect ? "is-correct" : "is-incorrect"}`}
+              role="status"
+            >
+              <span>{submittedAnswer.isCorrect ? "Correct" : "Not quite"}</span>
+              {!submittedAnswer.isCorrect && (
+                <p>Correct answer: {correctOption?.text ?? "unavailable"}</p>
+              )}
+            </div>
+          ) : (
+            <button
+              className="quiz-submit-button"
+              type="button"
+              onClick={handleSubmitAnswer}
+              disabled={!selectedOption || isInteractionPending}
+            >
+              <span>{submitAnswerMutation.isPending ? "Submitting..." : "Submit answer"}</span>
+              <span aria-hidden="true">↗</span>
+            </button>
+          )}
+
+          {submitAnswerMutation.isError &&
+            answerErrorQuestionId === currentQuestion._id && (
+              <p className="quiz-alert" role="alert">
+                {submitAnswerMutation.error.message}
+              </p>
+            )}
+          {storageWarning && <p className="quiz-alert" role="alert">{storageWarning}</p>}
+          {saveProgressMutation.isError && (
+            <p className="quiz-alert" role="alert">
+              Progress was not saved: {saveProgressMutation.error.message}
+            </p>
+          )}
+
+          <nav className="quiz-navigation" aria-label="Question navigation">
+            <button
+              type="button"
+              onClick={() => goToQuestion(activeProgress.currentQuestionIndex - 1)}
+              disabled={activeProgress.currentQuestionIndex === 0 || isInteractionPending}
+            >
+              ← Previous
+            </button>
+            <button
+              type="button"
+              onClick={() => goToQuestion(activeProgress.currentQuestionIndex + 1)}
+              disabled={
+                !submittedAnswer ||
+                activeProgress.currentQuestionIndex === questions.length - 1 ||
+                isInteractionPending
+              }
+            >
+              Next →
+            </button>
+          </nav>
+
+          {allQuestionsSubmitted && (
+            <button
+              className="quiz-complete-button"
+              type="button"
+              onClick={handleCompleteQuiz}
+              disabled={completeQuizMutation.isPending}
+            >
+              <span>{completeQuizMutation.isPending ? "Completing..." : "Complete quiz"}</span>
+              <span aria-hidden="true">↗</span>
+            </button>
+          )}
           {completeQuizMutation.isError && (
-            <p role="alert">Error: {completeQuizMutation.error.message}</p>
+            <p className="quiz-alert" role="alert">
+              {completeQuizMutation.error.message}
+            </p>
           )}
         </section>
-      )}
-    </main>
+      </main>
+    </div>
   );
 }
 
