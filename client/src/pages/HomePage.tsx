@@ -22,10 +22,20 @@ function HomePage() {
                     <span className="brand-mark">Q</span>
                     <span>Quiz App</span>
                 </Link>
-                <Link className="login-link" to="/login">
-                    {isAuthenticated ? "Account" : "Log in"}
-                    <span aria-hidden="true">↗</span>
-                </Link>
+                {isAuthenticated ? (
+                    <Link className="login-link" to="/login">
+                        Account
+                        <span aria-hidden="true">↗</span>
+                    </Link>
+                ) : (
+                    <nav className="auth-links" aria-label="Account">
+                        <Link className="login-link" to="/login">Log in</Link>
+                        <Link className="signup-link" to="/signup">
+                            Sign up
+                            <span aria-hidden="true">↗</span>
+                        </Link>
+                    </nav>
+                )}
             </header>
 
             <main>

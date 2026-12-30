@@ -15,6 +15,12 @@ type LoginResult = {
   };
 };
 
+type RegisterCredentials = {
+  username: string;
+  email: string;
+  password: string;
+};
+
 export const login = async (
   credentials: LoginCredentials,
 ): Promise<LoginResult> => {
@@ -22,4 +28,16 @@ export const login = async (
     method: "POST",
     body: JSON.stringify(credentials),
   });
+};
+
+export const register = async (
+  credentials: RegisterCredentials,
+): Promise<{ message: string; user: LoginResult["user"] }> => {
+  return apiFetch<{ message: string; user: LoginResult["user"] }>(
+    "/auth/register",
+    {
+      method: "POST",
+      body: JSON.stringify(credentials),
+    },
+  );
 };

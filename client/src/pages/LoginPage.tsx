@@ -1,8 +1,9 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { login } from "../api/auth.api";
 import { storeAuthSession } from "../api/auth-session";
+import "./AuthPage.css";
 
 function LoginPage() {
   const navigate = useNavigate();
@@ -28,37 +29,70 @@ function LoginPage() {
   };
 
   return (
-    <main>
-      <h1>Log in</h1>
-      <form onSubmit={handleSubmit}>
-        <label htmlFor="email">Email</label>
-        <input
-          id="email"
-          name="email"
-          type="email"
-          autoComplete="email"
-          required
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-        />
-        <label htmlFor="password">Password</label>
-        <input
-          id="password"
-          name="password"
-          type="password"
-          autoComplete="current-password"
-          required
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-        />
-        <button type="submit" disabled={loginMutation.isPending}>
-          {loginMutation.isPending ? "Logging in..." : "Log in"}
-        </button>
-      </form>
-      {loginMutation.isError && (
-        <p role="alert">Error: {loginMutation.error.message}</p>
-      )}
-    </main>
+    <div className="auth-page">
+      <header className="home-header">
+        <Link className="home-brand" to="/" aria-label="Quiz App home">
+          <span className="brand-mark">Q</span>
+          <span>Quiz App</span>
+        </Link>
+        <Link className="signup-link" to="/signup">
+          Sign up
+          <span aria-hidden="true">↗</span>
+        </Link>
+      </header>
+
+      <main className="auth-main">
+        <section className="auth-intro" aria-labelledby="login-title">
+          <div className="hero-kicker">
+            <span>Welcome back</span>
+            <span className="hero-kicker-line" />
+            <span>Account access</span>
+          </div>
+          <h1 id="login-title">Pick up <span>where left off.</span></h1>
+        </section>
+
+        <section className="auth-panel" aria-label="Log in form">
+          <form className="auth-form" onSubmit={handleSubmit}>
+            <div className="auth-field">
+              <label htmlFor="email">Email</label>
+              <input
+                id="email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                required
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+              />
+            </div>
+            <div className="auth-field">
+              <label htmlFor="password">Password</label>
+              <input
+                id="password"
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                required
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+              />
+            </div>
+            <button type="submit" disabled={loginMutation.isPending}>
+              <span>{loginMutation.isPending ? "Logging in..." : "Log in"}</span>
+              <span aria-hidden="true">↗</span>
+            </button>
+          </form>
+          {loginMutation.isError && (
+            <p className="auth-error" role="alert">
+              {loginMutation.error.message}
+            </p>
+          )}
+          <p className="auth-switch">
+            Need an account? <Link to="/signup">Sign up</Link>
+          </p>
+        </section>
+      </main>
+    </div>
   );
 }
 
