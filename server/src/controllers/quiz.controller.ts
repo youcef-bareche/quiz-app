@@ -28,6 +28,7 @@ import {
   saveQuizSessionProgress,
   getAttemptsForUser,
   getAttemptById,
+  getQuizSessionById,
 } from "../services/quiz.service.js";
 
 export const postQuiz = async (req: Request<{}, {}, Quiz>, res: Response) => {
@@ -404,6 +405,33 @@ export const patchQuizSessionProgress = async (
   }
 
   res.sendStatus(204);
+};
+
+export const getQuizSession = async (
+  req: Request<{ sessionId: string }>,
+  res: Response,
+) => {
+  if (!req.user) {
+    res.status(401).json({ message: "Unauthorized" });
+    return;
+  }
+
+  const sessionIdResult = quizIdValidator.safeParse(req.params.sessionId);
+  if (!sessionIdResult.success) {
+    res.status(400).json({ message: "Invalid quiz session ID" });
+    return;
+  }
+
+  const session = await getQuizSessionById(
+    sessionIdResult.data,
+    new Types.ObjectId(req.user.id),
+  );
+  if (!session) {
+    res.status(404).json({ message: "Quiz session not found" });
+    return;
+  }
+
+  res.status(200).json(session);
 };
 
 export const postCompleteQuizSession = async (

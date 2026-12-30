@@ -15,6 +15,7 @@ import {
   postCompleteQuizSession,
   getMyAttempts,
   getAttempt,
+  getQuizSession,
 } from "../controllers/quiz.controller.js";
 import {
   deleteQuestionById,
@@ -89,6 +90,11 @@ quizRouter.patch(
   authenticate,
   validateBody(quizSessionProgressValidator),
   patchQuizSessionProgress,
+);
+quizRouter.get(
+  "/quiz-sessions/:sessionId",
+  authenticate,
+  getQuizSession,
 );
 quizRouter.post(
   "/quiz-sessions/:sessionId/complete",

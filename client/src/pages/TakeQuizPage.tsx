@@ -4,6 +4,7 @@ import { useParams } from "react-router-dom";
 import {
   beginQuiz,
   completeQuizSession,
+  resumeQuizSession,
   submitQuizAnswer,
   updateQuizSessionProgress,
 } from "../api/quiz.api";
@@ -42,6 +43,21 @@ function TakeQuizPage() {
         const storedProgress = loadAnonymousQuizProgress(quizId).progress;
         if (storedProgress) {
           return storedProgress.quizSession;
+        }
+      }
+
+      if (isAuthenticated) {
+        const storedSessionId = localStorage.getItem("sessionId");
+        if (storedSessionId) {
+          try {
+            const resumedSession = await resumeQuizSession(storedSessionId);
+            if (resumedSession.quiz._id === quizId) {
+              return resumedSession;
+            }
+          } catch {
+            // Fall through to begin a new session for missing or invalid IDs.
+          }
+          localStorage.removeItem("sessionId");
         }
       }
 
@@ -245,6 +261,7 @@ function TakeQuizPage() {
   const handleCompleteQuiz = () => {
     completeQuizMutation.mutate(quizSession.sessionId, {
       onSuccess: (result: QuizCompletionResult) => {
+        localStorage.removeItem("sessionId");
         const nextProgress = {
           ...activeProgress,
           completionResult: result,

@@ -328,6 +328,26 @@ const serializeQuizSession = (
   })),
 });
 
+const getQuizSessionById = async (
+  sessionId: string,
+  userId: Types.ObjectId,
+) => {
+  const session = await QuizSessionModel.findOne({
+    _id: sessionId,
+    user: userId,
+  }).exec();
+  if (!session) {
+    return null;
+  }
+
+  const quiz = await QuizModel.findById(session.quiz).exec();
+  if (!quiz) {
+    return null;
+  }
+
+  return serializeQuizSession(quiz, session);
+};
+
 const saveQuizSessionProgress = async (
   sessionId: string,
   userId: Types.ObjectId,
@@ -624,6 +644,7 @@ export {
   removeQuestionFromQuiz,
   updateQuestionOrder,
   beginQuiz,
+  getQuizSessionById,
   saveQuizSessionProgress,
   submitQuizAnswer,
   completeQuizSession,

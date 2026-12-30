@@ -18,9 +18,17 @@ export const getQuizById = async (quizId: string): Promise<QuizDetails> => {
 };
 
 export const beginQuiz = async (quizId: string): Promise<QuizSession> => {
-  return apiFetch<QuizSession>(`/quizzes/${quizId}/begin`, {
+  const session = await apiFetch<QuizSession>(`/quizzes/${quizId}/begin`, {
     method: "POST",
   });
+  localStorage.setItem("sessionId", session.sessionId);
+  return session;
+};
+
+export const resumeQuizSession = async (
+  sessionId: string,
+): Promise<QuizSession> => {
+  return apiFetch<QuizSession>(`/quiz-sessions/${sessionId}`);
 };
 
 export const submitQuizAnswer = async (
