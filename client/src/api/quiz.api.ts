@@ -4,6 +4,7 @@ import type {
   QuizCompletionResult,
   QuizDetails,
   QuizSession,
+  QuizAttemptSummary,
   SubmitQuizAnswerInput,
   UpdateQuizSessionProgressInput,
 } from "../features/quizzes/types.js";
@@ -11,6 +12,10 @@ import apiFetch from "./client.js";
 
 export const getQuizzes = async (): Promise<Quiz[]> => {
   return apiFetch<Quiz[]>("/quizzes");
+};
+
+export const getMyAttempts = async (): Promise<QuizAttemptSummary[]> => {
+  return apiFetch<QuizAttemptSummary[]>("/attempts/me");
 };
 
 export const getQuizById = async (quizId: string): Promise<QuizDetails> => {

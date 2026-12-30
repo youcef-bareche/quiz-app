@@ -13,3 +13,8 @@ export function storeAuthSession(token: string, userId: string): void {
   sessionStorage.setItem(authTokenKey, token);
   sessionStorage.setItem(authUserIdKey, userId);
 }
+
+export function clearAuthSession(): void {
+  sessionStorage.removeItem(authTokenKey);
+  sessionStorage.removeItem(authUserIdKey);
+}

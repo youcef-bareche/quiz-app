@@ -63,6 +63,14 @@ type QuizCompletionResult = {
     percentage: number;
 }
 
+type QuizAttemptSummary = {
+    quizId: string;
+    score: number;
+    totalQuestions: number;
+    percentage: number;
+    creationDate: string;
+}
+
 export type {
     Quiz,
     Question,
@@ -75,4 +83,5 @@ export type {
     UpdateQuizSessionProgressInput,
     QuizAnswerResult,
     QuizCompletionResult,
+    QuizAttemptSummary,
 };

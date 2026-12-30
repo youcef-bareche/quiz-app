@@ -24,7 +24,7 @@ function QuizDetailsPage() {
           <span>Quiz App</span>
         </Link>
         {isAuthenticated ? (
-          <Link className="login-link" to="/login">
+          <Link className="login-link" to="/dashboard">
             Account
             <span aria-hidden="true">↗</span>
           </Link>

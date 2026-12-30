@@ -1,0 +1,235 @@
+.dashboard-page {
+  min-height: 100vh;
+  background:
+    linear-gradient(rgba(17, 17, 17, 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(17, 17, 17, 0.055) 1px, transparent 1px),
+    #f3f1ea;
+  background-size: 40px 40px;
+}
+
+.dashboard-logout {
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.dashboard-main {
+  width: min(1180px, calc(100% - 48px));
+  margin: 0 auto;
+  padding: 64px 0 80px;
+}
+
+.dashboard-heading h1 {
+  max-width: 900px;
+  margin: 0 0 48px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(5rem, 10vw, 9rem);
+  line-height: 0.78;
+  letter-spacing: -0.075em;
+}
+
+.dashboard-heading h1 span {
+  display: block;
+  margin-left: 0.55em;
+  color: #dfff00;
+  font-style: italic;
+  text-shadow:
+    -2px -2px 0 #111111,
+    2px -2px 0 #111111,
+    -2px 2px 0 #111111,
+    2px 2px 0 #111111;
+}
+
+.dashboard-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: 2px solid #111111;
+  background: #f7f5ed;
+  box-shadow: 8px 8px 0 #111111;
+}
+
+.dashboard-stat {
+  min-height: 150px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 24px;
+}
+
+.dashboard-stat + .dashboard-stat {
+  border-left: 2px solid #111111;
+}
+
+.dashboard-stat span {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.dashboard-stat strong {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 3.5rem;
+  line-height: 1;
+}
+
+.dashboard-history {
+  margin-top: 64px;
+  background: #111111;
+  color: #f7f5ed;
+  padding: 40px;
+}
+
+.dashboard-history-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  margin-bottom: 24px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid rgba(247, 245, 237, 0.35);
+}
+
+.dashboard-history-heading h2 {
+  margin: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(2.2rem, 4vw, 4rem);
+  letter-spacing: -0.05em;
+}
+
+.dashboard-history-heading a {
+  color: #dfff00;
+  text-decoration: none;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.dashboard-attempt {
+  min-height: 110px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 150px auto;
+  align-items: center;
+  gap: 24px;
+  color: #111111;
+  background: #f3f1ea;
+  border: 2px solid #f3f1ea;
+  text-decoration: none;
+  padding: 18px 22px;
+}
+
+.dashboard-attempt + .dashboard-attempt {
+  margin-top: 10px;
+}
+
+.dashboard-attempt:hover {
+  background: #dfff00;
+}
+
+.dashboard-attempt > div:first-child {
+  display: grid;
+  gap: 6px;
+}
+
+.dashboard-attempt-date {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.dashboard-attempt > div strong {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.7rem;
+}
+
+.dashboard-score {
+  display: grid;
+  text-align: right;
+}
+
+.dashboard-score strong {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 2.2rem;
+}
+
+.dashboard-score span {
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.dashboard-empty,
+.dashboard-state {
+  min-height: 180px;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  gap: 18px;
+  border: 1px solid rgba(247, 245, 237, 0.35);
+}
+
+.dashboard-empty p {
+  margin: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.7rem;
+}
+
+.dashboard-start {
+  display: inline-flex;
+  justify-self: center;
+  align-items: center;
+  gap: 12px;
+  color: #dfff00;
+  text-decoration: none;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+@media (max-width: 700px) {
+  .dashboard-main,
+  .dashboard-page .home-header {
+    width: min(100% - 32px, 1180px);
+  }
+
+  .dashboard-heading h1 {
+    font-size: clamp(4rem, 18vw, 6rem);
+  }
+
+  .dashboard-stats {
+    grid-template-columns: 1fr;
+  }
+
+  .dashboard-stat + .dashboard-stat {
+    border-left: 0;
+    border-top: 2px solid #111111;
+  }
+
+  .dashboard-history {
+    padding: 24px 16px;
+  }
+
+  .dashboard-history-heading {
+    align-items: start;
+  }
+
+  .dashboard-attempt {
+    grid-template-columns: 1fr auto;
+  }
+
+  .dashboard-score {
+    grid-column: 1;
+  }
+
+  .dashboard-attempt > span {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
