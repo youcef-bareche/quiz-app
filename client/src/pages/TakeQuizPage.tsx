@@ -288,6 +288,11 @@ function TakeQuizPage() {
       <p>
         Question {activeProgress.currentQuestionIndex + 1} of {questions.length}
       </p>
+      <progress
+        value={Object.keys(activeProgress.submittedAnswers).length}
+        max={questions.length}
+        aria-label="Quiz completion progress"
+      />
       <section aria-label={`Question ${activeProgress.currentQuestionIndex + 1}`}>
         <h2>{currentQuestion.text}</h2>
         <fieldset
@@ -346,6 +351,7 @@ function TakeQuizPage() {
           type="button"
           onClick={() => goToQuestion(activeProgress.currentQuestionIndex + 1)}
           disabled={
+            !submittedAnswer ||
             activeProgress.currentQuestionIndex === questions.length - 1 ||
             isInteractionPending
           }
