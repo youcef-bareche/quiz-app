@@ -3,6 +3,7 @@ import { getQuizById } from "../api/quiz.api";
 import type { QuizDetails } from "../features/quizzes/types";
 import { useQuery } from "@tanstack/react-query";
 import { getAuthToken } from "../api/auth-session";
+import "./QuizDetailsPage.css";
 
 function QuizDetailsPage() {
   const { quizId } = useParams<{ quizId: string }>();
@@ -13,36 +14,98 @@ function QuizDetailsPage() {
     enabled: Boolean(quizId),
   });
 
-  if (isPending) {
-    return <p>Loading quiz details...</p>;
-  }
-
-  if (isError) {
-    return <p>Error: {error.message}</p>;
-  }
+  const isAuthenticated = Boolean(getAuthToken());
 
   return (
-    <main>
-      <h1>{quizDetails.quiz.title}</h1>
-      <p>{quizDetails.quiz.description}</p>
-      <p>Questions: {quizDetails.questions.length}</p>
-      {getAuthToken() ? (
-        <p>Your quiz progress will be saved to your account.</p>
-      ) : (
-        <p>
-          <Link to={`/login?returnTo=${encodeURIComponent(`/quizzes/${quizId}/take`)}`}>
-            Log in to save your progress to your account.
-          </Link>
-        </p>
+    <div className="details-page">
+      <header className="home-header">
+        <Link className="home-brand" to="/" aria-label="Quiz App home">
+          <span className="brand-mark">Q</span>
+          <span>Quiz App</span>
+        </Link>
+        <Link className="login-link" to="/login">
+          {isAuthenticated ? "Account" : "Log in"}
+          <span aria-hidden="true">↗</span>
+        </Link>
+      </header>
+
+      {isPending && (
+        <main className="details-loading" aria-label="Loading quiz details">
+          <div className="details-kicker-skeleton" />
+          <div className="details-title-skeleton" />
+          <div className="details-panel-skeleton" />
+        </main>
       )}
-      <button
-        type="button"
-        onClick={() => navigate(`/quizzes/${quizId}/take`)}
-        disabled={!quizId}
-      >
-        Begin quiz
-      </button>
-    </main>
+
+      {isError && (
+        <main className="details-state" role="alert">
+          <div className="hero-kicker">
+            <span>Quiz unavailable</span>
+            <span className="hero-kicker-line" />
+            <Link to="/">All quizzes</Link>
+          </div>
+          <h1>Something went wrong.</h1>
+          <p>{error.message}</p>
+          <Link className="details-back-link" to="/">← Back to quizzes</Link>
+        </main>
+      )}
+
+      {!isPending && !isError && quizDetails && (
+        <main>
+          <section className="details-hero" aria-labelledby="details-title">
+            <div className="details-kicker">
+              <Link to="/">All quizzes</Link>
+              <span className="details-kicker-line" />
+              <span>Quiz briefing</span>
+            </div>
+            <div className="details-title-row">
+              <h1 id="details-title">{quizDetails.quiz.title}</h1>
+              <span className="details-index" aria-label="Quiz number">01</span>
+            </div>
+          </section>
+
+          <section className="details-content" aria-label="Quiz information">
+            <div className="details-description">
+              <span className="details-label">The challenge</span>
+              <p>{quizDetails.quiz.description}</p>
+            </div>
+
+            <aside className="details-summary">
+              <div className="details-stat">
+                <span>Questions</span>
+                <strong>{String(quizDetails.questions.length).padStart(2, "0")}</strong>
+              </div>
+              <div className="details-stat">
+                <span>Format</span>
+                <strong>Multi choice</strong>
+              </div>
+              {isAuthenticated ? (
+                <p className="details-save-note">
+                  <span aria-hidden="true">●</span>
+                  Progress will be saved to your account.
+                </p>
+              ) : (
+                <p className="details-save-note">
+                  <span aria-hidden="true">○</span>
+                  <Link to={`/login?returnTo=${encodeURIComponent(`/quizzes/${quizId}/take`)}`}>
+                    Log in to save progress
+                  </Link>
+                </p>
+              )}
+              <button
+                className="details-start-button"
+                type="button"
+                onClick={() => navigate(`/quizzes/${quizId}/take`)}
+                disabled={!quizId}
+              >
+                <span>Begin quiz</span>
+                <span aria-hidden="true">↗</span>
+              </button>
+            </aside>
+          </section>
+        </main>
+      )}
+    </div>
   );
 }
 
