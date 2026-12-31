@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { clearAuthSession } from "../api/auth-session";
-import { createQuiz, getAdminQuizzes } from "../api/quiz.api";
+import { createQuiz, getAdminQuizzes, updateQuiz } from "../api/quiz.api";
 import type { Quiz } from "../features/quizzes/types";
 import "./AdminPage.css";
 
@@ -18,54 +18,80 @@ type AdminSection = (typeof sections)[number]["id"];
 function AdminPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const createDialogRef = useRef<HTMLDialogElement>(null);
+  const quizDialogRef = useRef<HTMLDialogElement>(null);
   const [activeSection, setActiveSection] = useState<AdminSection>("overview");
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [newQuizTitle, setNewQuizTitle] = useState("");
-  const [newQuizDescription, setNewQuizDescription] = useState("");
+  const [quizModalMode, setQuizModalMode] = useState<"create" | "edit" | null>(
+    null,
+  );
+  const [quizBeingEdited, setQuizBeingEdited] = useState<Quiz | null>(null);
+  const [quizTitle, setQuizTitle] = useState("");
+  const [quizDescription, setQuizDescription] = useState("");
   const [titleError, setTitleError] = useState<string | null>(null);
+  const closeQuizModal = () => {
+    setQuizModalMode(null);
+    setQuizBeingEdited(null);
+    setQuizTitle("");
+    setQuizDescription("");
+    setTitleError(null);
+  };
+  const refreshAfterSave = async () => {
+    closeQuizModal();
+    await queryClient.invalidateQueries({ queryKey: ["admin", "quizzes"] });
+  };
   const quizzesQuery = useQuery<Quiz[]>({
     queryKey: ["admin", "quizzes"],
     queryFn: getAdminQuizzes,
   });
   const createQuizMutation = useMutation({
     mutationFn: createQuiz,
-    onSuccess: async () => {
-      setIsCreateModalOpen(false);
-      setNewQuizTitle("");
-      setNewQuizDescription("");
-      setTitleError(null);
-      await queryClient.invalidateQueries({ queryKey: ["admin", "quizzes"] });
-    },
+    onSuccess: refreshAfterSave,
+  });
+  const updateQuizMutation = useMutation({
+    mutationFn: ({
+      quizId,
+      input,
+    }: {
+      quizId: string;
+      input: { title: string; description?: string };
+    }) => updateQuiz(quizId, input),
+    onSuccess: refreshAfterSave,
   });
 
   useEffect(() => {
-    const dialog = createDialogRef.current;
+    const dialog = quizDialogRef.current;
     if (!dialog) {
       return;
     }
 
-    if (isCreateModalOpen && !dialog.open) {
+    if (quizModalMode && !dialog.open) {
       dialog.showModal();
-    } else if (!isCreateModalOpen && dialog.open) {
+    } else if (!quizModalMode && dialog.open) {
       dialog.close();
     }
-  }, [isCreateModalOpen]);
+  }, [quizModalMode]);
 
-  const handleCreateQuiz = (event: FormEvent<HTMLFormElement>) => {
+  const handleSaveQuiz = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const title = newQuizTitle.trim();
+    const title = quizTitle.trim();
     if (title.length < 3) {
       setTitleError("Title must be at least 3 characters.");
       return;
     }
 
     setTitleError(null);
-    createQuizMutation.mutate({
+    const input = {
       title,
-      description: newQuizDescription.trim() || undefined,
-    });
+      description: quizDescription.trim() || undefined,
+    };
+    if (quizModalMode === "edit" && quizBeingEdited) {
+      updateQuizMutation.mutate({ quizId: quizBeingEdited._id, input });
+    } else if (quizModalMode === "create") {
+      createQuizMutation.mutate(input);
+    }
   };
+
+  const activeMutation =
+    quizModalMode === "edit" ? updateQuizMutation : createQuizMutation;
 
   const quizzes = quizzesQuery.data ?? [];
   const recentQuizzes = [...quizzes]
@@ -157,8 +183,12 @@ function AdminPage() {
               type="button"
               onClick={() => {
                 createQuizMutation.reset();
+                updateQuizMutation.reset();
                 setTitleError(null);
-                setIsCreateModalOpen(true);
+                setQuizBeingEdited(null);
+                setQuizTitle("");
+                setQuizDescription("");
+                setQuizModalMode("create");
               }}
             >
               Create quiz <span aria-hidden="true">＋</span>
@@ -245,15 +275,6 @@ function AdminPage() {
                           <h3>{quiz.title}</h3>
                           <p>{quiz.description || "No description"}</p>
                         </div>
-                        <span
-                          className={
-                            quiz.isPublished
-                              ? "admin-published-badge"
-                              : "admin-published-badge is-draft"
-                          }
-                        >
-                          {quiz.isPublished ? "Published" : "Draft"}
-                        </span>
                         <span className="admin-quiz-date">
                           {quiz.creationDate
                             ? new Intl.DateTimeFormat("en", {
@@ -263,6 +284,32 @@ function AdminPage() {
                               }).format(new Date(quiz.creationDate))
                             : "—"}
                         </span>
+                        <div className="admin-quiz-actions">
+                          <span
+                            className={
+                              quiz.isPublished
+                                ? "admin-published-badge"
+                                : "admin-published-badge is-draft"
+                            }
+                          >
+                            {quiz.isPublished ? "Published" : "Draft"}
+                          </span>
+                          <button
+                            className="admin-quiz-edit"
+                            type="button"
+                            onClick={() => {
+                              createQuizMutation.reset();
+                              updateQuizMutation.reset();
+                              setTitleError(null);
+                              setQuizBeingEdited(quiz);
+                              setQuizTitle(quiz.title);
+                              setQuizDescription(quiz.description ?? "");
+                              setQuizModalMode("edit");
+                            }}
+                          >
+                            Edit
+                          </button>
+                        </div>
                       </article>
                     ))}
                   </div>
@@ -286,26 +333,31 @@ function AdminPage() {
 
       <dialog
         className="admin-create-dialog"
-        ref={createDialogRef}
-        aria-labelledby="create-quiz-title"
-        onClose={() => setIsCreateModalOpen(false)}
+        ref={quizDialogRef}
+        aria-labelledby="quiz-modal-title"
+        onClose={() => setQuizModalMode(null)}
         onClick={(event) => {
           if (event.target === event.currentTarget) {
-            setIsCreateModalOpen(false);
+            closeQuizModal();
           }
         }}
       >
-        <form className="admin-create-form" onSubmit={handleCreateQuiz}>
+        <form className="admin-create-form" onSubmit={handleSaveQuiz}>
           <div className="admin-modal-heading">
             <div>
-              <p className="admin-eyebrow">New content</p>
-              <h2 id="create-quiz-title">Create quiz</h2>
+              <p className="admin-eyebrow">
+                {quizModalMode === "edit" ? "Edit content" : "New content"}
+              </p>
+              <h2 id="quiz-modal-title">
+                {quizModalMode === "edit" ? "Edit quiz" : "Create quiz"}
+              </h2>
             </div>
             <button
               className="admin-modal-close"
               type="button"
               aria-label="Close dialog"
-              onClick={() => setIsCreateModalOpen(false)}
+              disabled={activeMutation.isPending}
+              onClick={closeQuizModal}
             >
               ×
             </button>
@@ -318,8 +370,8 @@ function AdminPage() {
               autoFocus
               required
               minLength={3}
-              value={newQuizTitle}
-              onChange={(event) => setNewQuizTitle(event.target.value)}
+              value={quizTitle}
+              onChange={(event) => setQuizTitle(event.target.value)}
               aria-invalid={Boolean(titleError)}
               aria-describedby={titleError ? "new-quiz-title-error" : undefined}
             />
@@ -336,17 +388,17 @@ function AdminPage() {
               id="new-quiz-description"
               rows={4}
               maxLength={500}
-              value={newQuizDescription}
-              onChange={(event) => setNewQuizDescription(event.target.value)}
+              value={quizDescription}
+              onChange={(event) => setQuizDescription(event.target.value)}
             />
             <span className="admin-character-count">
-              {newQuizDescription.length}/500
+              {quizDescription.length}/500
             </span>
           </label>
 
-          {createQuizMutation.isError && (
+          {activeMutation.isError && (
             <p className="admin-form-error" role="alert">
-              {createQuizMutation.error.message}
+              {activeMutation.error.message}
             </p>
           )}
 
@@ -354,17 +406,23 @@ function AdminPage() {
             <button
               className="admin-secondary-button"
               type="button"
-              disabled={createQuizMutation.isPending}
-              onClick={() => setIsCreateModalOpen(false)}
+              disabled={activeMutation.isPending}
+              onClick={closeQuizModal}
             >
               Cancel
             </button>
             <button
               className="admin-primary-button"
               type="submit"
-              disabled={createQuizMutation.isPending}
+              disabled={activeMutation.isPending}
             >
-              {createQuizMutation.isPending ? "Creating..." : "Create Quiz"}
+              {activeMutation.isPending
+                ? quizModalMode === "edit"
+                  ? "Saving..."
+                  : "Creating..."
+                : quizModalMode === "edit"
+                  ? "Save Changes"
+                  : "Create Quiz"}
             </button>
           </div>
         </form>

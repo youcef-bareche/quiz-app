@@ -29,6 +29,17 @@ export const createQuiz = async (input: {
   return result.quiz;
 };
 
+export const updateQuiz = async (
+  quizId: string,
+  input: { title: string; description?: string },
+): Promise<Quiz> => {
+  const result = await apiFetch<{ quiz: Quiz }>(`/quizzes/${quizId}`, {
+    method: "PUT",
+    body: JSON.stringify(input),
+  });
+  return result.quiz;
+};
+
 export const getMyAttempts = async (): Promise<QuizAttemptSummary[]> => {
   return apiFetch<QuizAttemptSummary[]>("/attempts/me");
 };

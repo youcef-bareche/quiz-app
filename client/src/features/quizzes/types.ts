@@ -1,7 +1,7 @@
 type Quiz = {
     _id: string;
     title: string;
-    description: string;
+    description?: string;
     isPublished: boolean;
     creationDate?: string;
 }
