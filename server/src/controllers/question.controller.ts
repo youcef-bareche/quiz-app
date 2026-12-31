@@ -7,8 +7,14 @@ import {
 import {
   createQuestion,
   deleteQuestion,
+  getAllQuestions,
   updateQuestion,
 } from "../services/question.service.js";
+
+export const getAdminQuestions = async (_req: Request, res: Response) => {
+  const questions = await getAllQuestions();
+  res.status(200).json(questions);
+};
 
 export const postQuestion = async (
   req: Request<{}, {}, QuestionInput>,

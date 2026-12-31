@@ -20,6 +20,7 @@ import {
 } from "../controllers/quiz.controller.js";
 import {
   deleteQuestionById,
+  getAdminQuestions,
   postQuestion,
   putQuestion,
 } from "../controllers/question.controller.js";
@@ -101,6 +102,12 @@ quizRouter.get(
 quizRouter.post(
   "/quiz-sessions/:sessionId/complete",
   postCompleteQuizSession,
+);
+quizRouter.get(
+  "/questions",
+  authenticate,
+  requireAdmin,
+  getAdminQuestions,
 );
 quizRouter.post(
   "/questions",

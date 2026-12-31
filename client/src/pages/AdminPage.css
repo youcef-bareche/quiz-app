@@ -289,7 +289,8 @@
 }
 
 .admin-form-field input,
-.admin-form-field textarea {
+.admin-form-field textarea,
+.admin-form-field select {
   width: 100%;
   padding: 12px;
   border: 1px solid #111111;
@@ -304,7 +305,8 @@
 }
 
 .admin-form-field input:focus,
-.admin-form-field textarea:focus {
+.admin-form-field textarea:focus,
+.admin-form-field select:focus {
   outline: 2px solid #111111;
   outline-offset: 2px;
 }
@@ -433,6 +435,109 @@
 .admin-quiz-list {
   display: grid;
   border-top: 2px solid #111111;
+}
+
+.admin-question-list {
+  display: grid;
+  border-top: 2px solid #111111;
+}
+
+.admin-question-row {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 18px;
+  padding: 18px 10px;
+  border-bottom: 1px solid rgba(17, 17, 17, 0.25);
+}
+
+.admin-question-info {
+  min-width: 0;
+}
+
+.admin-question-info h3 {
+  margin: 0 0 10px;
+  font-size: 0.95rem;
+}
+
+.admin-question-info ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-question-info li {
+  padding: 6px 8px;
+  border: 1px solid rgba(17, 17, 17, 0.25);
+  font-size: 0.7rem;
+}
+
+.admin-question-info li.is-correct {
+  border-color: #111111;
+  background: #dfff00;
+  font-weight: 700;
+}
+
+.admin-question-info li span {
+  font-weight: 800;
+}
+
+.admin-question-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.admin-question-error {
+  grid-column: 2 / -1;
+  margin: 0;
+  color: #a32121;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.admin-question-options-field {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 14px;
+  border: 1px solid rgba(17, 17, 17, 0.35);
+}
+
+.admin-question-options-field legend {
+  padding: 0 6px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.admin-question-option-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+}
+
+.admin-remove-option {
+  min-height: 42px;
+  padding: 0 10px;
+  border: 1px solid #a32121;
+  color: #a32121;
+  background: transparent;
+  font: inherit;
+  font-size: 0.62rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.admin-add-option {
+  justify-self: start;
 }
 
 .admin-quiz-row {
@@ -654,6 +759,10 @@
     grid-template-columns: 32px minmax(0, 1fr) auto;
   }
 
+  .admin-question-row {
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+  }
+
   .admin-quiz-date {
     display: none;
   }
@@ -752,6 +861,20 @@
     grid-template-columns: 26px minmax(0, 1fr);
     gap: 10px;
     padding: 14px 4px;
+  }
+
+  .admin-question-row {
+    grid-template-columns: 26px minmax(0, 1fr);
+    gap: 10px;
+    padding: 14px 4px;
+  }
+
+  .admin-question-actions {
+    grid-column: 2;
+  }
+
+  .admin-question-error {
+    grid-column: 2;
   }
 
   .admin-quiz-actions {

@@ -1329,6 +1329,60 @@ test("PATCH /quizzes/:quizId/questions/:questionId reorders the assignment", asy
   }
 });
 
+test("GET /questions requires an admin and returns questions with correct answers", async () => {
+  const originalQuestionFind = QuestionModel.find;
+  const question = new QuestionModel({
+    _id: "507f1f77bcf86cd799439015",
+    text: "Admin question",
+    options: ["Correct", "Other", "Also other"].map((text) => ({ text })),
+  });
+  question.correctAnswer = question.options[0]._id;
+  let queryFilter: Record<string, unknown> | undefined;
+  let sortOptions: Record<string, number> | undefined;
+
+  Object.defineProperty(QuestionModel, "find", {
+    configurable: true,
+    writable: true,
+    value: (filter: Record<string, unknown>) => ({
+      sort: (options: Record<string, number>) => {
+        queryFilter = filter;
+        sortOptions = options;
+        return { exec: async () => [question] };
+      },
+    }),
+  });
+
+  const app = makeAdminApp();
+  const server = app.listen(0);
+
+  try {
+    await new Promise<void>((resolve) => server.once("listening", resolve));
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const url = `http://127.0.0.1:${address.port}/api/questions`;
+
+    const anonymousResponse = await fetch(url, {
+      headers: { "x-test-anonymous": "true" },
+    });
+    assert.equal(anonymousResponse.status, 401);
+    assert.equal(queryFilter, undefined);
+
+    const adminResponse = await fetch(url);
+    assert.equal(adminResponse.status, 200);
+    const [responseQuestion] = await adminResponse.json();
+    assert.equal(responseQuestion.text, "Admin question");
+    assert.equal(responseQuestion.correctAnswer, question.options[0]._id.toString());
+    assert.deepEqual(queryFilter, {});
+    assert.deepEqual(sortOptions, { creationDate: -1 });
+  } finally {
+    QuestionModel.find = originalQuestionFind;
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+    });
+  }
+});
+
 test("POST /questions creates a standalone question using the correct option index", async () => {
   const originalQuestionSave = QuestionModel.prototype.save;
   let savedQuestion: InstanceType<typeof QuestionModel> | undefined;
@@ -1481,18 +1535,88 @@ test("PUT /questions/:questionId replaces question data and stores the correct o
 });
 
 test("DELETE /questions/:questionId deletes a question and handles invalid or missing IDs", async () => {
-  const originalFindByIdAndDelete = QuestionModel.findByIdAndDelete;
+  const originalFindById = QuestionModel.findById;
+  const originalQuestionDeleteOne = QuestionModel.prototype.deleteOne;
+  const originalAssignmentFind = QuizQuestionModel.find;
+  const originalAssignmentDeleteMany = QuizQuestionModel.deleteMany;
+  const originalAssignmentSave = QuizQuestionModel.prototype.save;
+  const originalQuizUpdateOne = QuizModel.updateOne;
   const question = new QuestionModel({
     text: "Question to delete",
     options: ["First", "Second", "Third"].map((text) => ({ text })),
   });
   question.correctAnswer = question.options[0]._id;
   let questionToDelete: InstanceType<typeof QuestionModel> | null = question;
+  const firstQuizId = new Types.ObjectId();
+  const secondQuizId = new Types.ObjectId();
+  const questionId = new Types.ObjectId("507f1f77bcf86cd799439011");
+  const assignments = [
+    new QuizQuestionModel({
+      quizId: firstQuizId,
+      questionId,
+      order: 0,
+    }),
+    new QuizQuestionModel({
+      quizId: secondQuizId,
+      questionId,
+      order: 0,
+    }),
+  ];
+  const remainingAssignment = new QuizQuestionModel({
+    quizId: firstQuizId,
+    questionId: new Types.ObjectId(),
+    order: 1,
+  });
+  let deletedAssignmentFilter: Record<string, unknown> | undefined;
+  let unpublishedQuizFilter: Record<string, unknown> | undefined;
+  let deletedQuestion = false;
 
-  Object.defineProperty(QuestionModel, "findByIdAndDelete", {
+  Object.defineProperty(QuestionModel, "findById", {
     configurable: true,
     writable: true,
-    value: async () => questionToDelete,
+    value: () => ({ exec: async () => questionToDelete }),
+  });
+  QuestionModel.prototype.deleteOne = async function () {
+    deletedQuestion = true;
+    return this;
+  };
+  Object.defineProperty(QuizQuestionModel, "find", {
+    configurable: true,
+    writable: true,
+    value: (filter: Record<string, unknown>) => {
+      if ("questionId" in filter) {
+        return { exec: async () => assignments };
+      }
+
+      return {
+        sort: () => ({
+          exec: async () =>
+            String(filter.quizId) === firstQuizId.toString()
+              ? [remainingAssignment]
+              : [],
+        }),
+      };
+    },
+  });
+  Object.defineProperty(QuizQuestionModel, "deleteMany", {
+    configurable: true,
+    writable: true,
+    value: (filter: Record<string, unknown>) => {
+      deletedAssignmentFilter = filter;
+      return { exec: async () => ({ deletedCount: 2 }) };
+    },
+  });
+  QuizQuestionModel.prototype.save = async function () {
+    return this;
+  };
+  Object.defineProperty(QuizModel, "updateOne", {
+    configurable: true,
+    writable: true,
+    value: (filter: Record<string, unknown>, update: Record<string, unknown>) => {
+      assert.deepEqual(update, { isPublished: false });
+      unpublishedQuizFilter = filter;
+      return { exec: async () => ({ modifiedCount: 1 }) };
+    },
   });
 
   const app = makeAdminApp();
@@ -1509,11 +1633,19 @@ test("DELETE /questions/:questionId deletes a question and handles invalid or mi
     assert.deepEqual(await response.json(), {
       message: "Question deleted successfully",
     });
+    assert.deepEqual(deletedAssignmentFilter, {
+      questionId: "507f1f77bcf86cd799439011",
+    });
+    assert.equal(remainingAssignment.order, 0);
+    assert.deepEqual(unpublishedQuizFilter, { _id: secondQuizId.toString() });
+    assert.equal(deletedQuestion, true);
 
     questionToDelete = null;
+    deletedAssignmentFilter = undefined;
     const missingResponse = await fetch(url, { method: "DELETE" });
     assert.equal(missingResponse.status, 404);
     assert.deepEqual(await missingResponse.json(), { error: "Question not found" });
+    assert.equal(deletedAssignmentFilter, undefined);
 
     const invalidIdResponse = await fetch(
       `http://127.0.0.1:${address.port}/api/questions/not-a-question-id`,
@@ -1522,7 +1654,12 @@ test("DELETE /questions/:questionId deletes a question and handles invalid or mi
     assert.equal(invalidIdResponse.status, 400);
     assert.deepEqual(await invalidIdResponse.json(), { error: "Invalid question ID" });
   } finally {
-    QuestionModel.findByIdAndDelete = originalFindByIdAndDelete;
+    QuestionModel.findById = originalFindById;
+    QuestionModel.prototype.deleteOne = originalQuestionDeleteOne;
+    QuizQuestionModel.find = originalAssignmentFind;
+    QuizQuestionModel.deleteMany = originalAssignmentDeleteMany;
+    QuizQuestionModel.prototype.save = originalAssignmentSave;
+    QuizModel.updateOne = originalQuizUpdateOne;
     server.closeAllConnections();
     await new Promise<void>((resolve, reject) => {
       server.close((error) => (error ? reject(error) : resolve()));

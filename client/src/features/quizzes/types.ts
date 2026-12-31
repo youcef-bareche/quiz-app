@@ -14,6 +14,14 @@ type Question = {
     options: Option[];
 }
 
+type AdminQuestion = {
+    _id: string;
+    text: string;
+    options: Option[];
+    correctAnswer: string;
+    creationDate?: string;
+}
+
 type Option = {
     _id: string;
     text: string;
@@ -76,6 +84,7 @@ type QuizAttemptSummary = {
 export type {
     Quiz,
     Question,
+    AdminQuestion,
     Option,
     QuizSessionSelection,
     QuizSessionAnswer,

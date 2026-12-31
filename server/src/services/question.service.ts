@@ -1,10 +1,15 @@
 import { QuestionModel } from "../models/question.model.js";
+import { QuizQuestionModel } from "../models/quiz-question.model.js";
+import { QuizModel } from "../models/quiz.model.js";
 
 export type CreateQuestionInput = {
   text: string;
   options: string[];
   correctAnswer: number;
 };
+
+export const getAllQuestions = async () =>
+  QuestionModel.find({}).sort({ creationDate: -1 }).exec();
 
 export const createQuestion = async (input: CreateQuestionInput) => {
   const question = new QuestionModel({
@@ -34,5 +39,32 @@ export const updateQuestion = async (
   return question;
 };
 
-export const deleteQuestion = async (questionId: string) =>
-  QuestionModel.findByIdAndDelete(questionId);
+export const deleteQuestion = async (questionId: string) => {
+  const question = await QuestionModel.findById(questionId).exec();
+  if (!question) {
+    return null;
+  }
+
+  const assignments = await QuizQuestionModel.find({ questionId }).exec();
+  await QuizQuestionModel.deleteMany({ questionId }).exec();
+
+  const quizIds = new Set(assignments.map(({ quizId }) => quizId.toString()));
+  for (const quizId of quizIds) {
+    const remainingAssignments = await QuizQuestionModel.find({ quizId })
+      .sort({ order: 1 })
+      .exec();
+    for (const [order, assignment] of remainingAssignments.entries()) {
+      if (assignment.order !== order) {
+        assignment.order = order;
+        await assignment.save();
+      }
+    }
+
+    if (remainingAssignments.length === 0) {
+      await QuizModel.updateOne({ _id: quizId }, { isPublished: false }).exec();
+    }
+  }
+
+  await question.deleteOne();
+  return question;
+};

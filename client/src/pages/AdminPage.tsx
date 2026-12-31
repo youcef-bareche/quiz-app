@@ -3,13 +3,20 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { clearAuthSession } from "../api/auth-session";
 import {
+  createQuestion,
+  deleteQuestion,
+  getAdminQuestions,
+  updateQuestion,
+  type QuestionInput,
+} from "../api/question.api";
+import {
   createQuiz,
   deleteQuiz,
   getAdminQuizzes,
   updateQuiz,
   updateQuizPublication,
 } from "../api/quiz.api";
-import type { Quiz } from "../features/quizzes/types";
+import type { AdminQuestion, Quiz } from "../features/quizzes/types";
 import "./AdminPage.css";
 
 const sections = [
@@ -26,6 +33,8 @@ function AdminPage() {
   const queryClient = useQueryClient();
   const quizDialogRef = useRef<HTMLDialogElement>(null);
   const deleteDialogRef = useRef<HTMLDialogElement>(null);
+  const questionDialogRef = useRef<HTMLDialogElement>(null);
+  const deleteQuestionDialogRef = useRef<HTMLDialogElement>(null);
   const [activeSection, setActiveSection] = useState<AdminSection>("overview");
   const [quizModalMode, setQuizModalMode] = useState<"create" | "edit" | null>(
     null,
@@ -35,6 +44,19 @@ function AdminPage() {
   const [quizTitle, setQuizTitle] = useState("");
   const [quizDescription, setQuizDescription] = useState("");
   const [titleError, setTitleError] = useState<string | null>(null);
+  const [questionModalMode, setQuestionModalMode] = useState<
+    "create" | "edit" | null
+  >(null);
+  const [questionBeingEdited, setQuestionBeingEdited] =
+    useState<AdminQuestion | null>(null);
+  const [questionToDelete, setQuestionToDelete] =
+    useState<AdminQuestion | null>(null);
+  const [questionText, setQuestionText] = useState("");
+  const [questionOptions, setQuestionOptions] = useState(["", "", ""]);
+  const [correctAnswer, setCorrectAnswer] = useState(0);
+  const [questionTextError, setQuestionTextError] = useState<string | null>(
+    null,
+  );
   const closeQuizModal = () => {
     setQuizModalMode(null);
     setQuizBeingEdited(null);
@@ -46,9 +68,29 @@ function AdminPage() {
     closeQuizModal();
     await queryClient.invalidateQueries({ queryKey: ["admin", "quizzes"] });
   };
+  const closeQuestionModal = () => {
+    setQuestionModalMode(null);
+    setQuestionBeingEdited(null);
+    setQuestionText("");
+    setQuestionOptions(["", "", ""]);
+    setCorrectAnswer(0);
+    setQuestionTextError(null);
+  };
+  const refreshAfterQuestionSave = async () => {
+    closeQuestionModal();
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["admin", "questions"] }),
+      queryClient.invalidateQueries({ queryKey: ["quiz"] }),
+    ]);
+  };
   const quizzesQuery = useQuery<Quiz[]>({
     queryKey: ["admin", "quizzes"],
     queryFn: getAdminQuizzes,
+  });
+  const questionsQuery = useQuery<AdminQuestion[]>({
+    queryKey: ["admin", "questions"],
+    queryFn: getAdminQuestions,
+    enabled: activeSection === "questions",
   });
   const createQuizMutation = useMutation({
     mutationFn: createQuiz,
@@ -89,6 +131,32 @@ function AdminPage() {
       ]);
     },
   });
+  const createQuestionMutation = useMutation({
+    mutationFn: createQuestion,
+    onSuccess: refreshAfterQuestionSave,
+  });
+  const updateQuestionMutation = useMutation({
+    mutationFn: ({
+      questionId,
+      input,
+    }: {
+      questionId: string;
+      input: QuestionInput;
+    }) => updateQuestion(questionId, input),
+    onSuccess: refreshAfterQuestionSave,
+  });
+  const deleteQuestionMutation = useMutation({
+    mutationFn: deleteQuestion,
+    onSuccess: async () => {
+      setQuestionToDelete(null);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["admin", "questions"] }),
+        queryClient.invalidateQueries({ queryKey: ["admin", "quizzes"] }),
+        queryClient.invalidateQueries({ queryKey: ["quizzes"] }),
+        queryClient.invalidateQueries({ queryKey: ["quiz"] }),
+      ]);
+    },
+  });
 
   useEffect(() => {
     const dialog = quizDialogRef.current;
@@ -116,6 +184,32 @@ function AdminPage() {
     }
   }, [quizToDelete]);
 
+  useEffect(() => {
+    const dialog = questionDialogRef.current;
+    if (!dialog) {
+      return;
+    }
+
+    if (questionModalMode && !dialog.open) {
+      dialog.showModal();
+    } else if (!questionModalMode && dialog.open) {
+      dialog.close();
+    }
+  }, [questionModalMode]);
+
+  useEffect(() => {
+    const dialog = deleteQuestionDialogRef.current;
+    if (!dialog) {
+      return;
+    }
+
+    if (questionToDelete && !dialog.open) {
+      dialog.showModal();
+    } else if (!questionToDelete && dialog.open) {
+      dialog.close();
+    }
+  }, [questionToDelete]);
+
   const handleSaveQuiz = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const title = quizTitle.trim();
@@ -136,8 +230,42 @@ function AdminPage() {
     }
   };
 
+  const handleSaveQuestion = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const text = questionText.trim();
+    if (text.length < 3) {
+      setQuestionTextError("Question must be at least 3 characters.");
+      return;
+    }
+
+    const options = questionOptions.map((option) => option.trim());
+    if (
+      options.length < 3 ||
+      options.length > 5 ||
+      options.some((option) => option.length === 0)
+    ) {
+      setQuestionTextError("Provide 3 to 5 non-empty answer options.");
+      return;
+    }
+
+    setQuestionTextError(null);
+    const input = { text, options, correctAnswer };
+    if (questionModalMode === "edit" && questionBeingEdited) {
+      updateQuestionMutation.mutate({
+        questionId: questionBeingEdited._id,
+        input,
+      });
+    } else if (questionModalMode === "create") {
+      createQuestionMutation.mutate(input);
+    }
+  };
+
   const activeMutation =
     quizModalMode === "edit" ? updateQuizMutation : createQuizMutation;
+  const activeQuestionMutation =
+    questionModalMode === "edit"
+      ? updateQuestionMutation
+      : createQuestionMutation;
 
   const quizzes = quizzesQuery.data ?? [];
   const recentQuizzes = [...quizzes]
@@ -223,21 +351,35 @@ function AdminPage() {
             <p className="admin-eyebrow">Quiz app management</p>
             <h1>{selectedSection.label}</h1>
           </div>
-          {activeSection === "quizzes" && (
+          {(activeSection === "quizzes" || activeSection === "questions") && (
             <button
               className="admin-primary-button"
               type="button"
-              onClick={() => {
-                createQuizMutation.reset();
-                updateQuizMutation.reset();
-                setTitleError(null);
-                setQuizBeingEdited(null);
-                setQuizTitle("");
-                setQuizDescription("");
-                setQuizModalMode("create");
-              }}
+              onClick={
+                activeSection === "quizzes"
+                  ? () => {
+                      createQuizMutation.reset();
+                      updateQuizMutation.reset();
+                      setTitleError(null);
+                      setQuizBeingEdited(null);
+                      setQuizTitle("");
+                      setQuizDescription("");
+                      setQuizModalMode("create");
+                    }
+                  : () => {
+                      createQuestionMutation.reset();
+                      updateQuestionMutation.reset();
+                      setQuestionTextError(null);
+                      setQuestionBeingEdited(null);
+                      setQuestionText("");
+                      setQuestionOptions(["", "", ""]);
+                      setCorrectAnswer(0);
+                      setQuestionModalMode("create");
+                    }
+              }
             >
-              Create quiz <span aria-hidden="true">＋</span>
+              Create {activeSection === "quizzes" ? "quiz" : "question"}{" "}
+              <span aria-hidden="true">＋</span>
             </button>
           )}
         </section>
@@ -416,6 +558,109 @@ function AdminPage() {
                 )}
             </section>
           </>
+        ) : activeSection === "questions" ? (
+          <section className="admin-recent" aria-labelledby="admin-questions-title">
+            <div className="admin-section-heading">
+              <div>
+                <p className="admin-eyebrow">Question library</p>
+                <h2 id="admin-questions-title">All questions</h2>
+              </div>
+            </div>
+
+            {questionsQuery.isPending && (
+              <p className="admin-feedback">Loading questions...</p>
+            )}
+            {questionsQuery.isError && (
+              <p className="admin-feedback admin-feedback-error" role="alert">
+                Could not load questions: {questionsQuery.error.message}
+              </p>
+            )}
+            {!questionsQuery.isPending &&
+              !questionsQuery.isError &&
+              questionsQuery.data?.length === 0 && (
+                <p className="admin-feedback">
+                  No questions yet. Create a question to get started.
+                </p>
+              )}
+            {!questionsQuery.isPending &&
+              !questionsQuery.isError &&
+              (questionsQuery.data?.length ?? 0) > 0 && (
+                <div className="admin-question-list">
+                  {questionsQuery.data?.map((question, index) => (
+                    <article className="admin-question-row" key={question._id}>
+                      <span className="admin-quiz-index">
+                        {String(index + 1).padStart(2, "0")}
+                      </span>
+                      <div className="admin-question-info">
+                        <h3>{question.text}</h3>
+                        <ul>
+                          {question.options.map((option) => (
+                            <li
+                              className={
+                                option._id === question.correctAnswer
+                                  ? "is-correct"
+                                  : undefined
+                              }
+                              key={option._id}
+                            >
+                              {option.text}
+                              {option._id === question.correctAnswer && (
+                                <span> · Correct answer</span>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                      <div className="admin-question-actions">
+                        <button
+                          className="admin-quiz-edit"
+                          type="button"
+                          onClick={() => {
+                            createQuestionMutation.reset();
+                            updateQuestionMutation.reset();
+                            setQuestionTextError(null);
+                            setQuestionBeingEdited(question);
+                            setQuestionText(question.text);
+                            setQuestionOptions(
+                              question.options.map((option) => option.text),
+                            );
+                            setCorrectAnswer(
+                              Math.max(
+                                0,
+                                question.options.findIndex(
+                                  (option) =>
+                                    option._id === question.correctAnswer,
+                                ),
+                              ),
+                            );
+                            setQuestionModalMode("edit");
+                          }}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          className="admin-quiz-delete"
+                          type="button"
+                          onClick={() => {
+                            deleteQuestionMutation.reset();
+                            setQuestionToDelete(question);
+                          }}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                      {deleteQuestionMutation.isError &&
+                        deleteQuestionMutation.variables === question._id && (
+                          <p className="admin-question-error" role="alert">
+                            Could not delete question:{" "}
+                            {deleteQuestionMutation.error.message}
+                          </p>
+                        )}
+                    </article>
+                  ))}
+                </div>
+              )}
+          </section>
         ) : (
           <section className="admin-coming-soon">
             <span className="admin-coming-icon" aria-hidden="true">
@@ -523,6 +768,242 @@ function AdminPage() {
                 : quizModalMode === "edit"
                   ? "Save Changes"
                   : "Create Quiz"}
+            </button>
+          </div>
+        </form>
+      </dialog>
+
+      <dialog
+        className="admin-create-dialog"
+        ref={questionDialogRef}
+        aria-labelledby="question-modal-title"
+        onClose={() => setQuestionModalMode(null)}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) {
+            closeQuestionModal();
+          }
+        }}
+      >
+        <form className="admin-create-form" onSubmit={handleSaveQuestion}>
+          <div className="admin-modal-heading">
+            <div>
+              <p className="admin-eyebrow">
+                {questionModalMode === "edit" ? "Edit content" : "New content"}
+              </p>
+              <h2 id="question-modal-title">
+                {questionModalMode === "edit"
+                  ? "Edit question"
+                  : "Create question"}
+              </h2>
+            </div>
+            <button
+              className="admin-modal-close"
+              type="button"
+              aria-label="Close dialog"
+              disabled={activeQuestionMutation.isPending}
+              onClick={closeQuestionModal}
+            >
+              ×
+            </button>
+          </div>
+
+          <label className="admin-form-field" htmlFor="question-text">
+            <span>Question <span aria-hidden="true">*</span></span>
+            <textarea
+              id="question-text"
+              autoFocus
+              required
+              minLength={3}
+              rows={3}
+              value={questionText}
+              onChange={(event) => setQuestionText(event.target.value)}
+              aria-invalid={Boolean(questionTextError)}
+              aria-describedby={
+                questionTextError ? "question-form-error" : undefined
+              }
+            />
+          </label>
+
+          <fieldset className="admin-question-options-field">
+            <legend>Answer options <span aria-hidden="true">*</span></legend>
+            {questionOptions.map((option, index) => (
+              <div className="admin-question-option-editor" key={index}>
+                <label
+                  className="admin-form-field"
+                  htmlFor={`question-option-${index}`}
+                >
+                  <span>Option {index + 1}</span>
+                  <input
+                    id={`question-option-${index}`}
+                    required
+                    value={option}
+                    onChange={(event) => {
+                      const updatedOptions = [...questionOptions];
+                      updatedOptions[index] = event.target.value;
+                      setQuestionOptions(updatedOptions);
+                    }}
+                  />
+                </label>
+                {questionOptions.length > 3 && (
+                  <button
+                    className="admin-remove-option"
+                    type="button"
+                    aria-label={`Remove option ${index + 1}`}
+                    onClick={() => {
+                      setQuestionOptions(
+                        questionOptions.filter(
+                          (_currentOption, optionIndex) =>
+                            optionIndex !== index,
+                        ),
+                      );
+                      if (correctAnswer === index) {
+                        setCorrectAnswer(0);
+                      } else if (correctAnswer > index) {
+                        setCorrectAnswer(correctAnswer - 1);
+                      }
+                    }}
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+            ))}
+            {questionOptions.length < 5 && (
+              <button
+                className="admin-secondary-button admin-add-option"
+                type="button"
+                onClick={() => setQuestionOptions([...questionOptions, ""])}
+              >
+                Add option
+              </button>
+            )}
+          </fieldset>
+
+          <label className="admin-form-field" htmlFor="question-correct-answer">
+            <span>Correct answer <span aria-hidden="true">*</span></span>
+            <select
+              id="question-correct-answer"
+              required
+              value={correctAnswer}
+              onChange={(event) =>
+                setCorrectAnswer(Number(event.target.value))
+              }
+            >
+              {questionOptions.map((_option, index) => (
+                <option key={index} value={index}>
+                  Option {index + 1}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          {questionTextError && (
+            <p className="admin-form-error" id="question-form-error" role="alert">
+              {questionTextError}
+            </p>
+          )}
+          {activeQuestionMutation.isError && (
+            <p className="admin-form-error" role="alert">
+              {activeQuestionMutation.error.message}
+            </p>
+          )}
+
+          <div className="admin-modal-actions">
+            <button
+              className="admin-secondary-button"
+              type="button"
+              disabled={activeQuestionMutation.isPending}
+              onClick={closeQuestionModal}
+            >
+              Cancel
+            </button>
+            <button
+              className="admin-primary-button"
+              type="submit"
+              disabled={activeQuestionMutation.isPending}
+            >
+              {activeQuestionMutation.isPending
+                ? questionModalMode === "edit"
+                  ? "Saving..."
+                  : "Creating..."
+                : questionModalMode === "edit"
+                  ? "Save Changes"
+                  : "Create Question"}
+            </button>
+          </div>
+        </form>
+      </dialog>
+
+      <dialog
+        className="admin-create-dialog"
+        ref={deleteQuestionDialogRef}
+        aria-labelledby="delete-question-title"
+        onCancel={(event) => {
+          if (deleteQuestionMutation.isPending) {
+            event.preventDefault();
+          }
+        }}
+        onClose={() => setQuestionToDelete(null)}
+        onClick={(event) => {
+          if (
+            event.target === event.currentTarget &&
+            !deleteQuestionMutation.isPending
+          ) {
+            setQuestionToDelete(null);
+          }
+        }}
+      >
+        <form
+          className="admin-create-form admin-delete-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (questionToDelete) {
+              deleteQuestionMutation.mutate(questionToDelete._id);
+            }
+          }}
+        >
+          <div className="admin-modal-heading">
+            <div>
+              <p className="admin-eyebrow">Remove content</p>
+              <h2 id="delete-question-title">Delete question?</h2>
+            </div>
+            <button
+              className="admin-modal-close"
+              type="button"
+              aria-label="Close dialog"
+              disabled={deleteQuestionMutation.isPending}
+              onClick={() => setQuestionToDelete(null)}
+            >
+              ×
+            </button>
+          </div>
+          <p className="admin-delete-confirmation">
+            Delete <strong>{questionToDelete?.text}</strong>? This removes it
+            from any quizzes that use it; quizzes left without questions will
+            become drafts. This action cannot be undone.
+          </p>
+          {deleteQuestionMutation.isError && (
+            <p className="admin-form-error" role="alert">
+              Could not delete question: {deleteQuestionMutation.error.message}
+            </p>
+          )}
+          <div className="admin-modal-actions">
+            <button
+              className="admin-secondary-button"
+              type="button"
+              disabled={deleteQuestionMutation.isPending}
+              onClick={() => setQuestionToDelete(null)}
+            >
+              Cancel
+            </button>
+            <button
+              className="admin-danger-button"
+              type="submit"
+              disabled={deleteQuestionMutation.isPending}
+            >
+              {deleteQuestionMutation.isPending
+                ? "Deleting..."
+                : "Delete question"}
             </button>
           </div>
         </form>
