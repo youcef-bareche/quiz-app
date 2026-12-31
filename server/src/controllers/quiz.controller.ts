@@ -15,6 +15,7 @@ import type {
 import {
   createQuiz,
   getPublishedQuizzes,
+  getAllQuizzes,
   getQuizById,
   updateQuiz,
   deleteQuiz,
@@ -54,6 +55,11 @@ export const getQuizzes = async (req: Request, res: Response) => {
   const quizzes = await getPublishedQuizzes();
   res.status(200).json(quizzes);
 }
+
+export const getAdminQuizzes = async (_req: Request, res: Response) => {
+  const quizzes = await getAllQuizzes();
+  res.status(200).json(quizzes);
+};
 
 export const getMyAttempts = async (req: Request, res: Response) => {
   if (!req.user) {

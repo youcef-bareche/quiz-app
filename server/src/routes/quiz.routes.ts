@@ -2,6 +2,7 @@ import { Router } from "express";
 import {
   getQuiz,
   getQuizzes,
+  getAdminQuizzes,
   postQuiz,
   putQuiz,
   deleteQuizById,
@@ -41,6 +42,7 @@ export const quizRouter = Router();
 
 quizRouter.post("/quizzes", authenticate, requireAdmin, validateBody(quizValidator), postQuiz);
 quizRouter.get("/quizzes", getQuizzes);
+quizRouter.get("/quizzes/admin", authenticate, requireAdmin, getAdminQuizzes);
 quizRouter.get("/quizzes/:quizId", getQuiz);
 quizRouter.get("/attempts/me", authenticate, getMyAttempts);
 quizRouter.get("/attempts/:attemptId", authenticate, getAttempt);

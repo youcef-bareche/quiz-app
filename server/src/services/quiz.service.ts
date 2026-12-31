@@ -26,6 +26,9 @@ const getPublishedQuizzes = async () => {
   return quizzes;
 };
 
+const getAllQuizzes = async () =>
+  QuizModel.find({}).sort({ creationDate: -1 }).exec();
+
 const getAttemptsForUser = async (userId: Types.ObjectId) =>
   AttemptModel.find()
     .where("user", userId)
@@ -634,6 +637,7 @@ const completeQuizSession = async (sessionId: string) => {
 export {
   createQuiz,
   getPublishedQuizzes,
+  getAllQuizzes,
   getAttemptsForUser,
   getAttemptById,
   getQuizById,

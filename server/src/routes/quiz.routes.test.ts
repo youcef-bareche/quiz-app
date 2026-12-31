@@ -387,6 +387,91 @@ test("GET /quizzes returns published quizzes", async () => {
   }
 });
 
+test("GET /quizzes/admin requires an admin and returns published and draft quizzes", async () => {
+  const originalFind = QuizModel.find;
+  const originalFindById = UserModel.findById;
+  const recentQuiz = new QuizModel({
+    title: "Recent draft",
+    createdBy: new Types.ObjectId(),
+    isPublished: false,
+  });
+  recentQuiz.set("creationDate", new Date("2025-02-01T10:00:00.000Z"));
+  const olderQuiz = new QuizModel({
+    title: "Older published quiz",
+    createdBy: new Types.ObjectId(),
+    isPublished: true,
+  });
+  olderQuiz.set("creationDate", new Date("2025-01-01T10:00:00.000Z"));
+  let queryFilter: Record<string, unknown> | undefined;
+  let sortOptions: Record<string, number> | undefined;
+
+  Object.defineProperty(QuizModel, "find", {
+    configurable: true,
+    writable: true,
+    value: (filter: Record<string, unknown>) => ({
+      sort: (options: Record<string, number>) => {
+        queryFilter = filter;
+        sortOptions = options;
+        return { exec: async () => [recentQuiz, olderQuiz] };
+      },
+    }),
+  });
+
+  const app = makeAdminApp();
+  const server = app.listen(0);
+
+  try {
+    await new Promise<void>((resolve) => server.once("listening", resolve));
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const url = `http://127.0.0.1:${address.port}/api/quizzes/admin`;
+
+    const anonymousResponse = await fetch(url, {
+      headers: { "x-test-anonymous": "true" },
+    });
+    assert.equal(anonymousResponse.status, 401);
+
+    const adminResponse = await fetch(url);
+    assert.equal(adminResponse.status, 200);
+    const responseBody = await adminResponse.json();
+    assert.deepEqual(
+      responseBody.map((quiz: { title: string; isPublished: boolean }) => [
+        quiz.title,
+        quiz.isPublished,
+      ]),
+      [
+        ["Recent draft", false],
+        ["Older published quiz", true],
+      ],
+    );
+    assert.deepEqual(queryFilter, {});
+    assert.deepEqual(sortOptions, { creationDate: -1 });
+
+    const regularUser = new UserModel({
+      username: "test-user",
+      email: "test-user@example.com",
+      password: "not-used",
+      isAdmin: false,
+    });
+    Object.defineProperty(UserModel, "findById", {
+      configurable: true,
+      writable: true,
+      value: () => ({
+        select: () => ({ exec: async () => regularUser }),
+      }),
+    });
+    const regularUserResponse = await fetch(url);
+    assert.equal(regularUserResponse.status, 403);
+  } finally {
+    QuizModel.find = originalFind;
+    UserModel.findById = originalFindById;
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+    });
+  }
+});
+
 test("GET /quizzes/:quizId returns published quizzes only", async () => {
   const originalFindOne = QuizModel.findOne;
   const originalQuizQuestionFind = QuizQuestionModel.find;

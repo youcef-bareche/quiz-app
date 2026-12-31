@@ -170,6 +170,11 @@
   text-transform: uppercase;
 }
 
+.admin-published-badge.is-draft {
+  color: #f7f5ed;
+  background: #555555;
+}
+
 .admin-page-heading {
   display: flex;
   align-items: end;

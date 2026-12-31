@@ -14,6 +14,10 @@ export const getQuizzes = async (): Promise<Quiz[]> => {
   return apiFetch<Quiz[]>("/quizzes");
 };
 
+export const getAdminQuizzes = async (): Promise<Quiz[]> => {
+  return apiFetch<Quiz[]>("/quizzes/admin");
+};
+
 export const getMyAttempts = async (): Promise<QuizAttemptSummary[]> => {
   return apiFetch<QuizAttemptSummary[]>("/attempts/me");
 };
