@@ -174,6 +174,75 @@ const assignQuestionToQuiz = async (
   return { status: "assigned" as const, quizQuestion };
 };
 
+const getQuizQuestionsForAdmin = async (quizId: string) => {
+  if (!(await QuizModel.exists({ _id: quizId }))) {
+    return null;
+  }
+
+  const assignments = await QuizQuestionModel.find({ quizId })
+    .sort({ order: 1 })
+    .exec();
+  const questions = assignments.length > 0
+    ? await QuestionModel.find()
+        .where("_id")
+        .in(assignments.map(({ questionId }) => questionId))
+        .select("-correctAnswer")
+        .exec()
+    : [];
+  const questionsById = new Map(
+    questions.map((question) => [question._id.toString(), question]),
+  );
+
+  return assignments.flatMap((assignment) => {
+    const question = questionsById.get(assignment.questionId.toString());
+    if (!question) {
+      return [];
+    }
+
+    return [{ ...question.toObject(), order: assignment.order }];
+  });
+};
+
+const assignQuestionsToQuiz = async (
+  quizId: string,
+  questionIds: string[],
+) => {
+  if (!(await QuizModel.exists({ _id: quizId }))) {
+    return { status: "quiz-not-found" as const };
+  }
+
+  const questions = await QuestionModel.find()
+    .where("_id")
+    .in(questionIds)
+    .select("_id")
+    .exec();
+  if (questions.length !== questionIds.length) {
+    return { status: "question-not-found" as const };
+  }
+
+  const assignments = await QuizQuestionModel.find({ quizId }).exec();
+  const assignedQuestionIds = new Set(
+    assignments.map(({ questionId }) => questionId.toString().toLowerCase()),
+  );
+  if (
+    questionIds.some((questionId) =>
+      assignedQuestionIds.has(questionId.toLowerCase())
+    )
+  ) {
+    return { status: "already-assigned" as const };
+  }
+
+  const quizQuestions = await QuizQuestionModel.insertMany(
+    questionIds.map((questionId, index) => ({
+      quizId,
+      questionId,
+      order: assignments.length + index,
+    })),
+  );
+
+  return { status: "assigned" as const, quizQuestions };
+};
+
 const removeQuestionFromQuiz = async (quizId: string, questionId: string) => {
   if (!(await QuizModel.exists({ _id: quizId }))) {
     return { status: "quiz-not-found" as const };
@@ -676,6 +745,8 @@ export {
   deleteQuiz,
   setQuizPublished,
   assignQuestionToQuiz,
+  getQuizQuestionsForAdmin,
+  assignQuestionsToQuiz,
   removeQuestionFromQuiz,
   updateQuestionOrder,
   beginQuiz,

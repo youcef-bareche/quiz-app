@@ -10,6 +10,7 @@ import {
 } from "../validators/quiz.validator.js";
 import type {
   QuizQuestionAssignmentInput,
+  QuizQuestionsBatchAssignmentInput,
   QuizQuestionOrderInput,
 } from "../validators/quiz-question.validator.js";
 import {
@@ -21,6 +22,8 @@ import {
   deleteQuiz,
   setQuizPublished,
   assignQuestionToQuiz,
+  getQuizQuestionsForAdmin,
+  assignQuestionsToQuiz,
   removeQuestionFromQuiz,
   updateQuestionOrder,
   beginQuiz,
@@ -246,6 +249,61 @@ export const postQuizQuestion = async (
   res.status(201).json({
     message: "Question assigned to quiz successfully",
     quizQuestion: result.quizQuestion,
+  });
+};
+
+export const getAdminQuizQuestions = async (
+  req: Request<{ quizId: string }>,
+  res: Response,
+) => {
+  const quizIdResult = quizIdValidator.safeParse(req.params.quizId);
+  if (!quizIdResult.success) {
+    res.status(400).json({ message: "Invalid quiz ID" });
+    return;
+  }
+
+  const questions = await getQuizQuestionsForAdmin(quizIdResult.data);
+  if (!questions) {
+    res.status(404).json({ message: "Quiz not found" });
+    return;
+  }
+
+  res.status(200).json(questions);
+};
+
+export const postQuizQuestions = async (
+  req: Request<{ quizId: string }, {}, QuizQuestionsBatchAssignmentInput>,
+  res: Response,
+) => {
+  const quizIdResult = quizIdValidator.safeParse(req.params.quizId);
+  if (!quizIdResult.success) {
+    res.status(400).json({ message: "Invalid quiz ID" });
+    return;
+  }
+
+  const result = await assignQuestionsToQuiz(
+    quizIdResult.data,
+    req.body.questionIds,
+  );
+
+  if (result.status === "quiz-not-found") {
+    res.status(404).json({ message: "Quiz not found" });
+    return;
+  }
+  if (result.status === "question-not-found") {
+    res.status(404).json({ message: "One or more questions were not found" });
+    return;
+  }
+  if (result.status === "already-assigned") {
+    res.status(409).json({
+      message: "One or more questions are already assigned to this quiz",
+    });
+    return;
+  }
+
+  res.status(201).json({
+    message: "Questions assigned to quiz successfully",
+    quizQuestions: result.quizQuestions,
   });
 };
 

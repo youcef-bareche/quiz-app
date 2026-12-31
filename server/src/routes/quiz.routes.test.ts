@@ -1060,6 +1060,262 @@ test("POST /quizzes/:quizId/questions assigns a question and shifts later orders
   }
 });
 
+test("GET /quizzes/:quizId/questions returns assigned questions in their quiz order", async () => {
+  const originalQuizExists = QuizModel.exists;
+  const originalAssignmentFind = QuizQuestionModel.find;
+  const originalQuestionFind = QuestionModel.find;
+  const quizId = "507f1f77bcf86cd799439011";
+  const firstQuestion = new QuestionModel({
+    _id: "507f1f77bcf86cd799439021",
+    text: "First assigned question",
+    options: ["A", "B", "C"].map((text) => ({ text })),
+  });
+  const secondQuestion = new QuestionModel({
+    _id: "507f1f77bcf86cd799439022",
+    text: "Second assigned question",
+    options: ["D", "E", "F"].map((text) => ({ text })),
+  });
+  const assignments = [
+    new QuizQuestionModel({
+      quizId,
+      questionId: secondQuestion._id,
+      order: 1,
+    }),
+    new QuizQuestionModel({
+      quizId,
+      questionId: firstQuestion._id,
+      order: 0,
+    }),
+  ];
+  let quizExists = true;
+  let requestedFields: string | undefined;
+
+  Object.defineProperty(QuizModel, "exists", {
+    configurable: true,
+    writable: true,
+    value: async () => quizExists,
+  });
+  Object.defineProperty(QuizQuestionModel, "find", {
+    configurable: true,
+    writable: true,
+    value: () => ({
+      sort: (options: Record<string, number>) => {
+        assert.deepEqual(options, { order: 1 });
+        return {
+          exec: async () => [...assignments].sort(
+            (left, right) => left.order - right.order,
+          ),
+        };
+      },
+    }),
+  });
+  Object.defineProperty(QuestionModel, "find", {
+    configurable: true,
+    writable: true,
+    value: () => ({
+      where: (field: string) => {
+        assert.equal(field, "_id");
+        return {
+          in: () => ({
+            select: (fields: string) => {
+              requestedFields = fields;
+              return {
+                exec: async () => [secondQuestion, firstQuestion],
+              };
+            },
+          }),
+        };
+      },
+    }),
+  });
+
+  const app = makeAdminApp();
+  const server = app.listen(0);
+
+  try {
+    await new Promise<void>((resolve) => server.once("listening", resolve));
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const url = `http://127.0.0.1:${address.port}/api/quizzes/${quizId}/questions`;
+
+    const anonymousResponse = await fetch(url, {
+      headers: { "x-test-anonymous": "true" },
+    });
+    assert.equal(anonymousResponse.status, 401);
+
+    const response = await fetch(url);
+    assert.equal(response.status, 200);
+    const questions = await response.json();
+    assert.deepEqual(
+      questions.map((question: { text: string; order: number }) => [
+        question.text,
+        question.order,
+      ]),
+      [
+        ["First assigned question", 0],
+        ["Second assigned question", 1],
+      ],
+    );
+    assert.equal(requestedFields, "-correctAnswer");
+
+    quizExists = false;
+    const missingQuizResponse = await fetch(url);
+    assert.equal(missingQuizResponse.status, 404);
+    assert.deepEqual(await missingQuizResponse.json(), { message: "Quiz not found" });
+  } finally {
+    QuizModel.exists = originalQuizExists;
+    QuizQuestionModel.find = originalAssignmentFind;
+    QuestionModel.find = originalQuestionFind;
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+    });
+  }
+});
+
+test("POST /quizzes/:quizId/questions/batch appends a set of unique questions", async () => {
+  const originalQuizExists = QuizModel.exists;
+  const originalQuestionFind = QuestionModel.find;
+  const originalAssignmentFind = QuizQuestionModel.find;
+  const originalInsertMany = QuizQuestionModel.insertMany;
+  const quizId = "507f1f77bcf86cd799439011";
+  const alreadyAssignedId = "507f1f77bcf86cd799439031";
+  const firstNewQuestionId = "507f1f77bcf86cd799439032";
+  const secondNewQuestionId = "507f1f77bcf86cd799439033";
+  const currentAssignments = [
+    new QuizQuestionModel({
+      quizId,
+      questionId: alreadyAssignedId,
+      order: 0,
+    }),
+  ];
+  const availableQuestions = [
+    new QuestionModel({ _id: alreadyAssignedId }),
+    new QuestionModel({ _id: firstNewQuestionId }),
+    new QuestionModel({ _id: secondNewQuestionId }),
+  ];
+  let quizExists = true;
+  let foundAllQuestions = true;
+  const insertedAssignments: Record<string, unknown>[] = [];
+
+  Object.defineProperty(QuizModel, "exists", {
+    configurable: true,
+    writable: true,
+    value: async () => quizExists,
+  });
+  Object.defineProperty(QuestionModel, "find", {
+    configurable: true,
+    writable: true,
+    value: () => ({
+      where: (field: string) => {
+        assert.equal(field, "_id");
+        return {
+          in: (ids: string[]) => ({
+            select: (fields: string) => {
+              assert.equal(fields, "_id");
+              return {
+                exec: async () => {
+                  const requestedQuestions = availableQuestions.filter(
+                    (question) =>
+                      ids.some(
+                        (id) =>
+                          id.toLowerCase() === question._id.toString().toLowerCase(),
+                      ),
+                  );
+                  return foundAllQuestions
+                    ? requestedQuestions
+                    : requestedQuestions.slice(0, 1);
+                },
+              };
+            },
+          }),
+        };
+      },
+    }),
+  });
+  Object.defineProperty(QuizQuestionModel, "find", {
+    configurable: true,
+    writable: true,
+    value: () => ({ exec: async () => currentAssignments }),
+  });
+  Object.defineProperty(QuizQuestionModel, "insertMany", {
+    configurable: true,
+    writable: true,
+    value: async (documents: Record<string, unknown>[]) => {
+      insertedAssignments.push(...documents);
+      return documents.map((document) => new QuizQuestionModel(document));
+    },
+  });
+
+  const app = makeAdminApp();
+  const server = app.listen(0);
+
+  try {
+    await new Promise<void>((resolve) => server.once("listening", resolve));
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const url = `http://127.0.0.1:${address.port}/api/quizzes/${quizId}/questions/batch`;
+    const request = (questionIds: string[]) =>
+      fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ questionIds }),
+      });
+
+    const response = await request([firstNewQuestionId, secondNewQuestionId]);
+    assert.equal(response.status, 201);
+    const body = await response.json();
+    assert.equal(body.quizQuestions.length, 2);
+    assert.deepEqual(
+      insertedAssignments.map(({ questionId, order }) => [questionId, order]),
+      [
+        [firstNewQuestionId, 1],
+        [secondNewQuestionId, 2],
+      ],
+    );
+    assert.equal(currentAssignments[0].order, 0);
+
+    const duplicateResponse = await request([alreadyAssignedId]);
+    assert.equal(duplicateResponse.status, 409);
+    assert.equal(insertedAssignments.length, 2);
+    const caseInsensitiveDuplicateResponse = await request([
+      alreadyAssignedId.toUpperCase(),
+    ]);
+    assert.equal(caseInsensitiveDuplicateResponse.status, 409);
+    assert.equal(insertedAssignments.length, 2);
+
+    const repeatedIdResponse = await request([
+      firstNewQuestionId,
+      firstNewQuestionId.toUpperCase(),
+    ]);
+    assert.equal(repeatedIdResponse.status, 400);
+    const emptySelectionResponse = await request([]);
+    assert.equal(emptySelectionResponse.status, 400);
+
+    foundAllQuestions = false;
+    const missingQuestionResponse = await request([
+      firstNewQuestionId,
+      secondNewQuestionId,
+    ]);
+    assert.equal(missingQuestionResponse.status, 404);
+    assert.equal(insertedAssignments.length, 2);
+
+    quizExists = false;
+    const missingQuizResponse = await request([firstNewQuestionId]);
+    assert.equal(missingQuizResponse.status, 404);
+    assert.equal(insertedAssignments.length, 2);
+  } finally {
+    QuizModel.exists = originalQuizExists;
+    QuestionModel.find = originalQuestionFind;
+    QuizQuestionModel.find = originalAssignmentFind;
+    QuizQuestionModel.insertMany = originalInsertMany;
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+    });
+  }
+});
+
 test("DELETE /quizzes/:quizId/questions/:questionId removes only the quiz assignment", async () => {
   const originalQuizExists = QuizModel.exists;
   const originalFindOneAndDelete = QuizQuestionModel.findOneAndDelete;

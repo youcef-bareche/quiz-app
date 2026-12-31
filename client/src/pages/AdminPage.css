@@ -442,6 +442,128 @@
   border-top: 2px solid #111111;
 }
 
+.admin-composition-quiz {
+  max-width: 520px;
+  margin-bottom: 24px;
+}
+
+.admin-composition-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 18px;
+}
+
+.admin-composition-panel {
+  min-width: 0;
+  border: 1px solid rgba(17, 17, 17, 0.3);
+  background: #f7f5ed;
+}
+
+.admin-composition-panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid rgba(17, 17, 17, 0.25);
+}
+
+.admin-composition-panel-heading h3 {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.admin-composition-panel-heading > span {
+  min-width: 28px;
+  padding: 4px 7px;
+  border: 1px solid #111111;
+  background: #dfff00;
+  font-size: 0.65rem;
+  font-weight: 800;
+  text-align: center;
+}
+
+.admin-assigned-question-list,
+.admin-available-question-list {
+  display: grid;
+  max-height: 480px;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-assigned-question-list li,
+.admin-available-question {
+  display: flex;
+  align-items: start;
+  gap: 12px;
+  padding: 13px 15px;
+  border-bottom: 1px solid rgba(17, 17, 17, 0.16);
+}
+
+.admin-assigned-question-list li > span {
+  padding-top: 1px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1rem;
+  font-style: italic;
+  opacity: 0.6;
+}
+
+.admin-assigned-question-list li > div,
+.admin-available-question > span {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.admin-assigned-question-list strong,
+.admin-available-question strong {
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.admin-assigned-question-list small,
+.admin-available-question small {
+  font-size: 0.62rem;
+  opacity: 0.65;
+}
+
+.admin-available-question {
+  cursor: pointer;
+}
+
+.admin-available-question:hover {
+  background: rgba(223, 255, 0, 0.24);
+}
+
+.admin-available-question input {
+  flex: 0 0 auto;
+  width: 17px;
+  height: 17px;
+  margin: 2px 0 0;
+  accent-color: #111111;
+}
+
+.admin-available-question input:disabled {
+  cursor: not-allowed;
+}
+
+.admin-composition-actions {
+  display: flex;
+  align-items: center;
+  justify-content: end;
+  gap: 18px;
+  margin-top: 18px;
+}
+
+.admin-composition-actions > span {
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
 .admin-question-row {
   display: grid;
   grid-template-columns: 42px minmax(0, 1fr) auto;
@@ -753,6 +875,10 @@
 
   .admin-summary-card {
     min-height: 130px;
+  }
+
+  .admin-composition-columns {
+    grid-template-columns: 1fr;
   }
 
   .admin-quiz-row {

@@ -8,6 +8,8 @@ import {
   deleteQuizById,
   patchQuizPublication,
   postQuizQuestion,
+  getAdminQuizQuestions,
+  postQuizQuestions,
   deleteQuizQuestion,
   patchQuizQuestionOrder,
   postBeginQuiz,
@@ -34,6 +36,7 @@ import quizValidator, {
 import questionValidator, { updateQuestionValidator } from "../validators/question.validator.js";
 import {
   quizQuestionAssignmentValidator,
+  quizQuestionsBatchAssignmentValidator,
   quizQuestionOrderValidator,
 } from "../validators/quiz-question.validator.js";
 import { authenticate, optionalAuthenticate } from "../middleware/authenticate.js";
@@ -61,6 +64,19 @@ quizRouter.patch(
   requireAdmin,
   validateBody(quizPublicationValidator),
   patchQuizPublication,
+);
+quizRouter.post(
+  "/quizzes/:quizId/questions/batch",
+  authenticate,
+  requireAdmin,
+  validateBody(quizQuestionsBatchAssignmentValidator),
+  postQuizQuestions,
+);
+quizRouter.get(
+  "/quizzes/:quizId/questions",
+  authenticate,
+  requireAdmin,
+  getAdminQuizQuestions,
 );
 quizRouter.post(
   "/quizzes/:quizId/questions",

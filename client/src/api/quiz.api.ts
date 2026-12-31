@@ -3,6 +3,7 @@ import type {
   QuizAnswerResult,
   QuizCompletionResult,
   QuizDetails,
+  Question,
   QuizSession,
   QuizAttemptSummary,
   SubmitQuizAnswerInput,
@@ -57,6 +58,20 @@ export const updateQuizPublication = async (
 export const deleteQuiz = async (quizId: string): Promise<void> => {
   await apiFetch<{ message: string }>(`/quizzes/${quizId}`, {
     method: "DELETE",
+  });
+};
+
+export const getQuizQuestions = async (
+  quizId: string,
+): Promise<Question[]> => apiFetch<Question[]>(`/quizzes/${quizId}/questions`);
+
+export const assignQuestionsToQuiz = async (
+  quizId: string,
+  questionIds: string[],
+): Promise<void> => {
+  await apiFetch<{ message: string }>(`/quizzes/${quizId}/questions/batch`, {
+    method: "POST",
+    body: JSON.stringify({ questionIds }),
   });
 };
 

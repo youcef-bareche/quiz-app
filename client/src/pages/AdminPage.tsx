@@ -12,11 +12,13 @@ import {
 import {
   createQuiz,
   deleteQuiz,
+  assignQuestionsToQuiz,
   getAdminQuizzes,
+  getQuizQuestions,
   updateQuiz,
   updateQuizPublication,
 } from "../api/quiz.api";
-import type { AdminQuestion, Quiz } from "../features/quizzes/types";
+import type { AdminQuestion, Question, Quiz } from "../features/quizzes/types";
 import "./AdminPage.css";
 
 const sections = [
@@ -36,6 +38,8 @@ function AdminPage() {
   const questionDialogRef = useRef<HTMLDialogElement>(null);
   const deleteQuestionDialogRef = useRef<HTMLDialogElement>(null);
   const [activeSection, setActiveSection] = useState<AdminSection>("overview");
+  const [compositionQuizId, setCompositionQuizId] = useState("");
+  const [selectedQuestionIds, setSelectedQuestionIds] = useState<string[]>([]);
   const [quizModalMode, setQuizModalMode] = useState<"create" | "edit" | null>(
     null,
   );
@@ -90,7 +94,14 @@ function AdminPage() {
   const questionsQuery = useQuery<AdminQuestion[]>({
     queryKey: ["admin", "questions"],
     queryFn: getAdminQuestions,
-    enabled: activeSection === "questions",
+    enabled:
+      activeSection === "questions" || activeSection === "composition",
+  });
+  const assignedQuestionsQuery = useQuery<Question[]>({
+    queryKey: ["admin", "quiz-questions", compositionQuizId],
+    queryFn: () => getQuizQuestions(compositionQuizId),
+    enabled:
+      activeSection === "composition" && Boolean(compositionQuizId),
   });
   const createQuizMutation = useMutation({
     mutationFn: createQuiz,
@@ -150,6 +161,27 @@ function AdminPage() {
     onSuccess: async () => {
       setQuestionToDelete(null);
       await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["admin", "questions"] }),
+        queryClient.invalidateQueries({ queryKey: ["admin", "quizzes"] }),
+        queryClient.invalidateQueries({ queryKey: ["quizzes"] }),
+        queryClient.invalidateQueries({ queryKey: ["quiz"] }),
+      ]);
+    },
+  });
+  const assignQuestionsMutation = useMutation({
+    mutationFn: ({
+      quizId,
+      questionIds,
+    }: {
+      quizId: string;
+      questionIds: string[];
+    }) => assignQuestionsToQuiz(quizId, questionIds),
+    onSuccess: async (_result, variables) => {
+      setSelectedQuestionIds([]);
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ["admin", "quiz-questions", variables.quizId],
+        }),
         queryClient.invalidateQueries({ queryKey: ["admin", "questions"] }),
         queryClient.invalidateQueries({ queryKey: ["admin", "quizzes"] }),
         queryClient.invalidateQueries({ queryKey: ["quizzes"] }),
@@ -286,6 +318,30 @@ function AdminPage() {
         new Date(first.creationDate ?? 0).getTime(),
     );
   const publishedQuizCount = quizzes.filter((quiz) => quiz.isPublished).length;
+  const assignedQuestionIds = new Set(
+    (assignedQuestionsQuery.data ?? []).map((question) => question._id),
+  );
+  const availableQuestions =
+    assignedQuestionsQuery.data && questionsQuery.data
+      ? questionsQuery.data.filter(
+          (question) => !assignedQuestionIds.has(question._id),
+        )
+      : [];
+
+  useEffect(() => {
+    if (quizzes.length === 0) {
+      setCompositionQuizId("");
+      return;
+    }
+
+    if (!quizzes.some((quiz) => quiz._id === compositionQuizId)) {
+      setCompositionQuizId(quizzes[0]._id);
+    }
+  }, [compositionQuizId, quizzes]);
+
+  useEffect(() => {
+    setSelectedQuestionIds([]);
+  }, [compositionQuizId]);
 
   const handleLogout = () => {
     clearAuthSession();
@@ -660,6 +716,222 @@ function AdminPage() {
                   ))}
                 </div>
               )}
+          </section>
+        ) : activeSection === "composition" ? (
+          <section
+            className="admin-recent admin-composition"
+            aria-labelledby="admin-composition-title"
+          >
+            <div className="admin-section-heading">
+              <div>
+                <p className="admin-eyebrow">Build a quiz</p>
+                <h2 id="admin-composition-title">Assign questions</h2>
+              </div>
+            </div>
+
+            <label
+              className="admin-form-field admin-composition-quiz"
+              htmlFor="composition-quiz"
+            >
+              <span>Select a quiz</span>
+              <select
+                id="composition-quiz"
+                value={compositionQuizId}
+                disabled={
+                  quizzesQuery.isPending ||
+                  quizzes.length === 0 ||
+                  assignQuestionsMutation.isPending
+                }
+                onChange={(event) => {
+                  setCompositionQuizId(event.target.value);
+                  setSelectedQuestionIds([]);
+                  assignQuestionsMutation.reset();
+                }}
+              >
+                {quizzes.length === 0 && (
+                  <option value="">
+                    {quizzesQuery.isPending ? "Loading quizzes..." : "No quizzes available"}
+                  </option>
+                )}
+                {quizzes.map((quiz) => (
+                  <option key={quiz._id} value={quiz._id}>
+                    {quiz.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            {quizzesQuery.isError && (
+              <p className="admin-feedback admin-feedback-error" role="alert">
+                Could not load quizzes: {quizzesQuery.error.message}
+              </p>
+            )}
+            {!quizzesQuery.isPending &&
+              !quizzesQuery.isError &&
+              quizzes.length === 0 && (
+                <p className="admin-feedback">
+                  Create a quiz before assigning questions.
+                </p>
+              )}
+
+            {compositionQuizId && (
+              <>
+                <div className="admin-composition-columns">
+                  <section
+                    className="admin-composition-panel"
+                    aria-labelledby="assigned-questions-title"
+                  >
+                    <div className="admin-composition-panel-heading">
+                      <h3 id="assigned-questions-title">Assigned questions</h3>
+                      <span>
+                        {assignedQuestionsQuery.data?.length ?? 0}
+                      </span>
+                    </div>
+                    {assignedQuestionsQuery.isPending && (
+                      <p className="admin-feedback">Loading assigned questions...</p>
+                    )}
+                    {assignedQuestionsQuery.isError && (
+                      <p className="admin-feedback admin-feedback-error" role="alert">
+                        Could not load assigned questions:{" "}
+                        {assignedQuestionsQuery.error.message}
+                      </p>
+                    )}
+                    {!assignedQuestionsQuery.isPending &&
+                      !assignedQuestionsQuery.isError &&
+                      assignedQuestionsQuery.data?.length === 0 && (
+                        <p className="admin-feedback">
+                          This quiz has no assigned questions yet.
+                        </p>
+                      )}
+                    {!assignedQuestionsQuery.isPending &&
+                      !assignedQuestionsQuery.isError &&
+                      (assignedQuestionsQuery.data?.length ?? 0) > 0 && (
+                        <ol className="admin-assigned-question-list">
+                          {assignedQuestionsQuery.data?.map((question) => (
+                            <li key={question._id}>
+                              <span>{String(question.order + 1).padStart(2, "0")}</span>
+                              <div>
+                                <strong>{question.text}</strong>
+                                <small>{question.options.length} answer options</small>
+                              </div>
+                            </li>
+                          ))}
+                        </ol>
+                      )}
+                  </section>
+
+                  <section
+                    className="admin-composition-panel"
+                    aria-labelledby="available-questions-title"
+                  >
+                    <div className="admin-composition-panel-heading">
+                      <h3 id="available-questions-title">Available questions</h3>
+                      <span>{availableQuestions.length}</span>
+                    </div>
+                    {assignedQuestionsQuery.isPending && (
+                      <p className="admin-feedback">
+                        Checking current assignments...
+                      </p>
+                    )}
+                    {assignedQuestionsQuery.isError && (
+                      <p className="admin-feedback admin-feedback-error" role="alert">
+                        Available questions cannot be determined until assignments load.
+                      </p>
+                    )}
+                    {!assignedQuestionsQuery.isPending &&
+                      !assignedQuestionsQuery.isError &&
+                      questionsQuery.isPending && (
+                      <p className="admin-feedback">Loading questions...</p>
+                    )}
+                    {!assignedQuestionsQuery.isPending &&
+                      !assignedQuestionsQuery.isError &&
+                      questionsQuery.isError && (
+                      <p className="admin-feedback admin-feedback-error" role="alert">
+                        Could not load questions: {questionsQuery.error.message}
+                      </p>
+                    )}
+                    {!assignedQuestionsQuery.isPending &&
+                      !assignedQuestionsQuery.isError &&
+                      !questionsQuery.isPending &&
+                      !questionsQuery.isError &&
+                      availableQuestions.length === 0 && (
+                        <p className="admin-feedback">
+                          {questionsQuery.data?.length === 0
+                            ? "There are no questions in the library yet."
+                            : "All questions are already assigned to this quiz."}
+                        </p>
+                      )}
+                    {!assignedQuestionsQuery.isPending &&
+                      !assignedQuestionsQuery.isError &&
+                      !questionsQuery.isPending &&
+                      !questionsQuery.isError &&
+                      availableQuestions.length > 0 && (
+                        <div className="admin-available-question-list">
+                          {availableQuestions.map((question) => (
+                            <label
+                              className="admin-available-question"
+                              key={question._id}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={selectedQuestionIds.includes(question._id)}
+                                disabled={assignQuestionsMutation.isPending}
+                                onChange={(event) => {
+                                  setSelectedQuestionIds((current) =>
+                                    event.target.checked
+                                      ? [...current, question._id]
+                                      : current.filter(
+                                          (questionId) =>
+                                            questionId !== question._id,
+                                        ),
+                                  );
+                                }}
+                              />
+                              <span>
+                                <strong>{question.text}</strong>
+                                <small>{question.options.length} answer options</small>
+                              </span>
+                            </label>
+                          ))}
+                        </div>
+                      )}
+                  </section>
+                </div>
+
+                {assignQuestionsMutation.isError && (
+                  <p className="admin-form-error" role="alert">
+                    Could not add questions: {assignQuestionsMutation.error.message}
+                  </p>
+                )}
+                <div className="admin-composition-actions">
+                  <span>
+                    {selectedQuestionIds.length} selected
+                  </span>
+                  <button
+                    className="admin-primary-button"
+                    type="button"
+                    disabled={
+                      selectedQuestionIds.length === 0 ||
+                      assignedQuestionsQuery.isPending ||
+                      assignedQuestionsQuery.isError ||
+                      questionsQuery.isPending ||
+                      questionsQuery.isError ||
+                      assignQuestionsMutation.isPending
+                    }
+                    onClick={() => {
+                      assignQuestionsMutation.mutate({
+                        quizId: compositionQuizId,
+                        questionIds: selectedQuestionIds,
+                      });
+                    }}
+                  >
+                    {assignQuestionsMutation.isPending
+                      ? "Adding questions..."
+                      : "Add selected questions"}
+                  </button>
+                </div>
+              </>
+            )}
           </section>
         ) : (
           <section className="admin-coming-soon">
