@@ -1,8 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { clearAuthSession } from "../api/auth-session";
-import { getAdminQuizzes } from "../api/quiz.api";
+import { createQuiz, getAdminQuizzes } from "../api/quiz.api";
 import type { Quiz } from "../features/quizzes/types";
 import "./AdminPage.css";
 
@@ -17,11 +17,56 @@ type AdminSection = (typeof sections)[number]["id"];
 
 function AdminPage() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const createDialogRef = useRef<HTMLDialogElement>(null);
   const [activeSection, setActiveSection] = useState<AdminSection>("overview");
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [newQuizTitle, setNewQuizTitle] = useState("");
+  const [newQuizDescription, setNewQuizDescription] = useState("");
+  const [titleError, setTitleError] = useState<string | null>(null);
   const quizzesQuery = useQuery<Quiz[]>({
     queryKey: ["admin", "quizzes"],
     queryFn: getAdminQuizzes,
   });
+  const createQuizMutation = useMutation({
+    mutationFn: createQuiz,
+    onSuccess: async () => {
+      setIsCreateModalOpen(false);
+      setNewQuizTitle("");
+      setNewQuizDescription("");
+      setTitleError(null);
+      await queryClient.invalidateQueries({ queryKey: ["admin", "quizzes"] });
+    },
+  });
+
+  useEffect(() => {
+    const dialog = createDialogRef.current;
+    if (!dialog) {
+      return;
+    }
+
+    if (isCreateModalOpen && !dialog.open) {
+      dialog.showModal();
+    } else if (!isCreateModalOpen && dialog.open) {
+      dialog.close();
+    }
+  }, [isCreateModalOpen]);
+
+  const handleCreateQuiz = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const title = newQuizTitle.trim();
+    if (title.length < 3) {
+      setTitleError("Title must be at least 3 characters.");
+      return;
+    }
+
+    setTitleError(null);
+    createQuizMutation.mutate({
+      title,
+      description: newQuizDescription.trim() || undefined,
+    });
+  };
+
   const quizzes = quizzesQuery.data ?? [];
   const recentQuizzes = [...quizzes]
     .sort((first, second) => {
@@ -110,8 +155,11 @@ function AdminPage() {
             <button
               className="admin-primary-button"
               type="button"
-              disabled
-              title="Quiz creation tools are coming soon"
+              onClick={() => {
+                createQuizMutation.reset();
+                setTitleError(null);
+                setIsCreateModalOpen(true);
+              }}
             >
               Create quiz <span aria-hidden="true">＋</span>
             </button>
@@ -235,6 +283,92 @@ function AdminPage() {
           </section>
         )}
       </main>
+
+      <dialog
+        className="admin-create-dialog"
+        ref={createDialogRef}
+        aria-labelledby="create-quiz-title"
+        onClose={() => setIsCreateModalOpen(false)}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) {
+            setIsCreateModalOpen(false);
+          }
+        }}
+      >
+        <form className="admin-create-form" onSubmit={handleCreateQuiz}>
+          <div className="admin-modal-heading">
+            <div>
+              <p className="admin-eyebrow">New content</p>
+              <h2 id="create-quiz-title">Create quiz</h2>
+            </div>
+            <button
+              className="admin-modal-close"
+              type="button"
+              aria-label="Close dialog"
+              onClick={() => setIsCreateModalOpen(false)}
+            >
+              ×
+            </button>
+          </div>
+
+          <label className="admin-form-field" htmlFor="new-quiz-title">
+            <span>Title <span aria-hidden="true">*</span></span>
+            <input
+              id="new-quiz-title"
+              autoFocus
+              required
+              minLength={3}
+              value={newQuizTitle}
+              onChange={(event) => setNewQuizTitle(event.target.value)}
+              aria-invalid={Boolean(titleError)}
+              aria-describedby={titleError ? "new-quiz-title-error" : undefined}
+            />
+            {titleError && (
+              <span className="admin-form-error" id="new-quiz-title-error" role="alert">
+                {titleError}
+              </span>
+            )}
+          </label>
+
+          <label className="admin-form-field" htmlFor="new-quiz-description">
+            <span>Description <span className="admin-optional-label">Optional</span></span>
+            <textarea
+              id="new-quiz-description"
+              rows={4}
+              maxLength={500}
+              value={newQuizDescription}
+              onChange={(event) => setNewQuizDescription(event.target.value)}
+            />
+            <span className="admin-character-count">
+              {newQuizDescription.length}/500
+            </span>
+          </label>
+
+          {createQuizMutation.isError && (
+            <p className="admin-form-error" role="alert">
+              {createQuizMutation.error.message}
+            </p>
+          )}
+
+          <div className="admin-modal-actions">
+            <button
+              className="admin-secondary-button"
+              type="button"
+              disabled={createQuizMutation.isPending}
+              onClick={() => setIsCreateModalOpen(false)}
+            >
+              Cancel
+            </button>
+            <button
+              className="admin-primary-button"
+              type="submit"
+              disabled={createQuizMutation.isPending}
+            >
+              {createQuizMutation.isPending ? "Creating..." : "Create Quiz"}
+            </button>
+          </div>
+        </form>
+      </dialog>
     </div>
   );
 }

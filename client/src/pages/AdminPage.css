@@ -220,6 +220,136 @@
   opacity: 0.65;
 }
 
+.admin-create-dialog {
+  width: min(520px, calc(100% - 32px));
+  max-width: none;
+  max-height: calc(100% - 32px);
+  padding: 0;
+  border: 2px solid #111111;
+  color: #111111;
+  background: #f3f1ea;
+  box-shadow: 8px 8px 0 #111111;
+}
+
+.admin-create-dialog::backdrop {
+  background: rgba(17, 17, 17, 0.68);
+  backdrop-filter: blur(3px);
+}
+
+.admin-create-form {
+  display: grid;
+  gap: 22px;
+  padding: 28px;
+}
+
+.admin-modal-heading {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 18px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid rgba(17, 17, 17, 0.25);
+}
+
+.admin-modal-heading .admin-eyebrow {
+  margin: 0 0 8px;
+  opacity: 0.65;
+}
+
+.admin-modal-heading h2 {
+  margin: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 2.7rem;
+  line-height: 0.95;
+  letter-spacing: -0.06em;
+}
+
+.admin-modal-close {
+  width: 36px;
+  height: 36px;
+  border: 1px solid #111111;
+  background: transparent;
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.admin-form-field {
+  display: grid;
+  gap: 8px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.admin-form-field input,
+.admin-form-field textarea {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #111111;
+  border-radius: 0;
+  color: #111111;
+  background: #f7f5ed;
+  font-size: 0.95rem;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+  resize: vertical;
+}
+
+.admin-form-field input:focus,
+.admin-form-field textarea:focus {
+  outline: 2px solid #111111;
+  outline-offset: 2px;
+}
+
+.admin-optional-label,
+.admin-character-count {
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  opacity: 0.6;
+}
+
+.admin-character-count {
+  justify-self: end;
+}
+
+.admin-form-error {
+  margin: 0;
+  color: #a32121;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.admin-modal-actions {
+  display: flex;
+  justify-content: end;
+  gap: 12px;
+  padding-top: 6px;
+}
+
+.admin-secondary-button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid #111111;
+  color: #111111;
+  background: transparent;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.admin-secondary-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
 .admin-summary-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
