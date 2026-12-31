@@ -742,6 +742,7 @@ test("PUT /quizzes/:quizId updates title and description only", async () => {
 
 test("DELETE /quizzes/:quizId deletes a quiz or returns the appropriate error", async () => {
   const originalFindByIdAndDelete = QuizModel.findByIdAndDelete;
+  const originalAssignmentDeleteMany = QuizQuestionModel.deleteMany;
   const quiz = new QuizModel({
     title: "Quiz to delete",
     createdBy: new Types.ObjectId(),
@@ -749,6 +750,7 @@ test("DELETE /quizzes/:quizId deletes a quiz or returns the appropriate error", 
   });
   let quizToDelete: InstanceType<typeof QuizModel> | null = quiz;
   let requestedId: string | undefined;
+  let assignmentDeleteFilter: Record<string, unknown> | undefined;
 
   Object.defineProperty(QuizModel, "findByIdAndDelete", {
     configurable: true,
@@ -756,6 +758,14 @@ test("DELETE /quizzes/:quizId deletes a quiz or returns the appropriate error", 
     value: (id: string) => {
       requestedId = id;
       return { exec: async () => quizToDelete };
+    },
+  });
+  Object.defineProperty(QuizQuestionModel, "deleteMany", {
+    configurable: true,
+    writable: true,
+    value: (filter: Record<string, unknown>) => {
+      assignmentDeleteFilter = filter;
+      return { exec: async () => ({ deletedCount: 2 }) };
     },
   });
 
@@ -774,11 +784,16 @@ test("DELETE /quizzes/:quizId deletes a quiz or returns the appropriate error", 
       message: "Quiz deleted successfully",
     });
     assert.equal(requestedId, "507f1f77bcf86cd799439011");
+    assert.deepEqual(assignmentDeleteFilter, {
+      quizId: "507f1f77bcf86cd799439011",
+    });
 
     quizToDelete = null;
+    assignmentDeleteFilter = undefined;
     const missingResponse = await fetch(url, { method: "DELETE" });
     assert.equal(missingResponse.status, 404);
     assert.deepEqual(await missingResponse.json(), { message: "Quiz not found" });
+    assert.equal(assignmentDeleteFilter, undefined);
 
     const invalidIdResponse = await fetch(
       `http://127.0.0.1:${address.port}/api/quizzes/not-a-quiz-id`,
@@ -788,6 +803,7 @@ test("DELETE /quizzes/:quizId deletes a quiz or returns the appropriate error", 
     assert.deepEqual(await invalidIdResponse.json(), { message: "Invalid quiz ID" });
   } finally {
     QuizModel.findByIdAndDelete = originalFindByIdAndDelete;
+    QuizQuestionModel.deleteMany = originalAssignmentDeleteMany;
     server.closeAllConnections();
     await new Promise<void>((resolve, reject) => {
       server.close((error) => (error ? reject(error) : resolve()));

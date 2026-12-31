@@ -505,6 +505,61 @@
   outline: none;
 }
 
+.admin-quiz-delete {
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid #a32121;
+  color: #a32121;
+  background: transparent;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.admin-quiz-delete:hover,
+.admin-quiz-delete:focus-visible {
+  color: #f7f5ed;
+  background: #a32121;
+  outline: none;
+}
+
+.admin-delete-confirmation {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.6;
+}
+
+.admin-delete-confirmation strong {
+  overflow-wrap: anywhere;
+}
+
+.admin-danger-button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 2px solid #a32121;
+  color: #ffffff;
+  background: #a32121;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.admin-danger-button:hover,
+.admin-danger-button:focus-visible {
+  color: #a32121;
+  background: transparent;
+  outline: none;
+}
+
+.admin-danger-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
 .admin-feedback {
   padding: 28px;
   border: 1px solid rgba(17, 17, 17, 0.25);

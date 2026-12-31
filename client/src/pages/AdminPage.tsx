@@ -2,7 +2,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { clearAuthSession } from "../api/auth-session";
-import { createQuiz, getAdminQuizzes, updateQuiz } from "../api/quiz.api";
+import {
+  createQuiz,
+  deleteQuiz,
+  getAdminQuizzes,
+  updateQuiz,
+} from "../api/quiz.api";
 import type { Quiz } from "../features/quizzes/types";
 import "./AdminPage.css";
 
@@ -19,11 +24,13 @@ function AdminPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const quizDialogRef = useRef<HTMLDialogElement>(null);
+  const deleteDialogRef = useRef<HTMLDialogElement>(null);
   const [activeSection, setActiveSection] = useState<AdminSection>("overview");
   const [quizModalMode, setQuizModalMode] = useState<"create" | "edit" | null>(
     null,
   );
   const [quizBeingEdited, setQuizBeingEdited] = useState<Quiz | null>(null);
+  const [quizToDelete, setQuizToDelete] = useState<Quiz | null>(null);
   const [quizTitle, setQuizTitle] = useState("");
   const [quizDescription, setQuizDescription] = useState("");
   const [titleError, setTitleError] = useState<string | null>(null);
@@ -56,6 +63,16 @@ function AdminPage() {
     }) => updateQuiz(quizId, input),
     onSuccess: refreshAfterSave,
   });
+  const deleteQuizMutation = useMutation({
+    mutationFn: deleteQuiz,
+    onSuccess: async () => {
+      setQuizToDelete(null);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["admin", "quizzes"] }),
+        queryClient.invalidateQueries({ queryKey: ["quizzes"] }),
+      ]);
+    },
+  });
 
   useEffect(() => {
     const dialog = quizDialogRef.current;
@@ -69,6 +86,19 @@ function AdminPage() {
       dialog.close();
     }
   }, [quizModalMode]);
+
+  useEffect(() => {
+    const dialog = deleteDialogRef.current;
+    if (!dialog) {
+      return;
+    }
+
+    if (quizToDelete && !dialog.open) {
+      dialog.showModal();
+    } else if (!quizToDelete && dialog.open) {
+      dialog.close();
+    }
+  }, [quizToDelete]);
 
   const handleSaveQuiz = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -309,6 +339,16 @@ function AdminPage() {
                           >
                             Edit
                           </button>
+                          <button
+                            className="admin-quiz-delete"
+                            type="button"
+                            onClick={() => {
+                              deleteQuizMutation.reset();
+                              setQuizToDelete(quiz);
+                            }}
+                          >
+                            Delete
+                          </button>
                         </div>
                       </article>
                     ))}
@@ -423,6 +463,75 @@ function AdminPage() {
                 : quizModalMode === "edit"
                   ? "Save Changes"
                   : "Create Quiz"}
+            </button>
+          </div>
+        </form>
+      </dialog>
+
+      <dialog
+        className="admin-create-dialog"
+        ref={deleteDialogRef}
+        aria-labelledby="delete-quiz-title"
+        onCancel={(event) => {
+          if (deleteQuizMutation.isPending) {
+            event.preventDefault();
+          }
+        }}
+        onClose={() => setQuizToDelete(null)}
+        onClick={(event) => {
+          if (event.target === event.currentTarget && !deleteQuizMutation.isPending) {
+            setQuizToDelete(null);
+          }
+        }}
+      >
+        <form
+          className="admin-create-form admin-delete-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (quizToDelete) {
+              deleteQuizMutation.mutate(quizToDelete._id);
+            }
+          }}
+        >
+          <div className="admin-modal-heading">
+            <div>
+              <p className="admin-eyebrow">Remove content</p>
+              <h2 id="delete-quiz-title">Delete quiz?</h2>
+            </div>
+            <button
+              className="admin-modal-close"
+              type="button"
+              aria-label="Close dialog"
+              disabled={deleteQuizMutation.isPending}
+              onClick={() => setQuizToDelete(null)}
+            >
+              ×
+            </button>
+          </div>
+          <p className="admin-delete-confirmation">
+            Delete <strong>{quizToDelete?.title}</strong>? This action cannot be
+            undone. Its question assignments will also be removed.
+          </p>
+          {deleteQuizMutation.isError && (
+            <p className="admin-form-error" role="alert">
+              Could not delete quiz: {deleteQuizMutation.error.message}
+            </p>
+          )}
+          <div className="admin-modal-actions">
+            <button
+              className="admin-secondary-button"
+              type="button"
+              disabled={deleteQuizMutation.isPending}
+              onClick={() => setQuizToDelete(null)}
+            >
+              Cancel
+            </button>
+            <button
+              className="admin-danger-button"
+              type="submit"
+              disabled={deleteQuizMutation.isPending}
+            >
+              {deleteQuizMutation.isPending ? "Deleting..." : "Delete quiz"}
             </button>
           </div>
         </form>

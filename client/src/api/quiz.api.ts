@@ -40,6 +40,12 @@ export const updateQuiz = async (
   return result.quiz;
 };
 
+export const deleteQuiz = async (quizId: string): Promise<void> => {
+  await apiFetch<{ message: string }>(`/quizzes/${quizId}`, {
+    method: "DELETE",
+  });
+};
+
 export const getMyAttempts = async (): Promise<QuizAttemptSummary[]> => {
   return apiFetch<QuizAttemptSummary[]>("/attempts/me");
 };

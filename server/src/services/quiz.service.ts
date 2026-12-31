@@ -93,7 +93,15 @@ const updateQuiz = async (
   return quiz;
 };
 
-const deleteQuiz = async (quizId: string) => QuizModel.findByIdAndDelete(quizId).exec();
+const deleteQuiz = async (quizId: string) => {
+  const quiz = await QuizModel.findByIdAndDelete(quizId).exec();
+  if (!quiz) {
+    return null;
+  }
+
+  await QuizQuestionModel.deleteMany({ quizId }).exec();
+  return quiz;
+};
 
 const setQuizPublished = async (quizId: string, isPublished: boolean) => {
   const quiz = await QuizModel.findById(quizId).exec();
