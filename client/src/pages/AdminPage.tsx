@@ -15,6 +15,7 @@ import {
   assignQuestionsToQuiz,
   getAdminQuizzes,
   getQuizQuestions,
+  removeQuestionFromQuiz,
   updateQuiz,
   updateQuizPublication,
 } from "../api/quiz.api";
@@ -178,6 +179,26 @@ function AdminPage() {
     }) => assignQuestionsToQuiz(quizId, questionIds),
     onSuccess: async (_result, variables) => {
       setSelectedQuestionIds([]);
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ["admin", "quiz-questions", variables.quizId],
+        }),
+        queryClient.invalidateQueries({ queryKey: ["admin", "questions"] }),
+        queryClient.invalidateQueries({ queryKey: ["admin", "quizzes"] }),
+        queryClient.invalidateQueries({ queryKey: ["quizzes"] }),
+        queryClient.invalidateQueries({ queryKey: ["quiz"] }),
+      ]);
+    },
+  });
+  const removeAssignedQuestionMutation = useMutation({
+    mutationFn: ({
+      quizId,
+      questionId,
+    }: {
+      quizId: string;
+      questionId: string;
+    }) => removeQuestionFromQuiz(quizId, questionId),
+    onSuccess: async (_result, variables) => {
       await Promise.all([
         queryClient.invalidateQueries({
           queryKey: ["admin", "quiz-questions", variables.quizId],
@@ -813,7 +834,36 @@ function AdminPage() {
                               <div>
                                 <strong>{question.text}</strong>
                                 <small>{question.options.length} answer options</small>
+                                {removeAssignedQuestionMutation.isError &&
+                                  removeAssignedQuestionMutation.variables?.questionId ===
+                                    question._id && (
+                                    <small className="admin-unassign-error" role="alert">
+                                      Could not remove question:{" "}
+                                      {removeAssignedQuestionMutation.error.message}
+                                    </small>
+                                  )}
                               </div>
+                              <button
+                                className="admin-quiz-delete"
+                                type="button"
+                                disabled={
+                                  removeAssignedQuestionMutation.isPending ||
+                                  assignQuestionsMutation.isPending
+                                }
+                                onClick={() => {
+                                  removeAssignedQuestionMutation.reset();
+                                  removeAssignedQuestionMutation.mutate({
+                                    quizId: compositionQuizId,
+                                    questionId: question._id,
+                                  });
+                                }}
+                              >
+                                {removeAssignedQuestionMutation.isPending &&
+                                removeAssignedQuestionMutation.variables
+                                  ?.questionId === question._id
+                                  ? "Removing..."
+                                  : "Remove"}
+                              </button>
                             </li>
                           ))}
                         </ol>
@@ -916,6 +966,7 @@ function AdminPage() {
                       assignedQuestionsQuery.isError ||
                       questionsQuery.isPending ||
                       questionsQuery.isError ||
+                      removeAssignedQuestionMutation.isPending ||
                       assignQuestionsMutation.isPending
                     }
                     onClick={() => {

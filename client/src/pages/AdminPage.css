@@ -519,6 +519,21 @@
   min-width: 0;
 }
 
+.admin-assigned-question-list li > div {
+  flex: 1;
+}
+
+.admin-assigned-question-list .admin-unassign-error {
+  color: #a32121;
+  font-weight: 700;
+}
+
+.admin-assigned-question-list .admin-quiz-delete {
+  flex: 0 0 auto;
+  min-height: 28px;
+  padding: 0 8px;
+}
+
 .admin-assigned-question-list strong,
 .admin-available-question strong {
   font-size: 0.75rem;

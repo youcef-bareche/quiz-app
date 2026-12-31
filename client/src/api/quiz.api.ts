@@ -75,6 +75,16 @@ export const assignQuestionsToQuiz = async (
   });
 };
 
+export const removeQuestionFromQuiz = async (
+  quizId: string,
+  questionId: string,
+): Promise<void> => {
+  await apiFetch<{ message: string }>(
+    `/quizzes/${quizId}/questions/${questionId}`,
+    { method: "DELETE" },
+  );
+};
+
 export const getMyAttempts = async (): Promise<QuizAttemptSummary[]> => {
   return apiFetch<QuizAttemptSummary[]>("/attempts/me");
 };
