@@ -40,6 +40,20 @@ export const updateQuiz = async (
   return result.quiz;
 };
 
+export const updateQuizPublication = async (
+  quizId: string,
+  isPublished: boolean,
+): Promise<Quiz> => {
+  const result = await apiFetch<{ quiz: Quiz }>(
+    `/quizzes/${quizId}/publication`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ isPublished }),
+    },
+  );
+  return result.quiz;
+};
+
 export const deleteQuiz = async (quizId: string): Promise<void> => {
   await apiFetch<{ message: string }>(`/quizzes/${quizId}`, {
     method: "DELETE",

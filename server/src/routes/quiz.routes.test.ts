@@ -390,6 +390,7 @@ test("GET /quizzes returns published quizzes", async () => {
 test("GET /quizzes/admin requires an admin and returns published and draft quizzes", async () => {
   const originalFind = QuizModel.find;
   const originalFindById = UserModel.findById;
+  const originalQuestionAggregate = QuizQuestionModel.aggregate;
   const recentQuiz = new QuizModel({
     title: "Recent draft",
     createdBy: new Types.ObjectId(),
@@ -416,6 +417,9 @@ test("GET /quizzes/admin requires an admin and returns published and draft quizz
       },
     }),
   });
+  QuizQuestionModel.aggregate = (() => ({
+    exec: async () => [{ _id: recentQuiz._id, count: 2 }],
+  })) as typeof QuizQuestionModel.aggregate;
 
   const app = makeAdminApp();
   const server = app.listen(0);
@@ -435,13 +439,18 @@ test("GET /quizzes/admin requires an admin and returns published and draft quizz
     assert.equal(adminResponse.status, 200);
     const responseBody = await adminResponse.json();
     assert.deepEqual(
-      responseBody.map((quiz: { title: string; isPublished: boolean }) => [
+      responseBody.map((quiz: {
+        title: string;
+        isPublished: boolean;
+        questionCount: number;
+      }) => [
         quiz.title,
         quiz.isPublished,
+        quiz.questionCount,
       ]),
       [
-        ["Recent draft", false],
-        ["Older published quiz", true],
+        ["Recent draft", false, 2],
+        ["Older published quiz", true, 0],
       ],
     );
     assert.deepEqual(queryFilter, {});
@@ -465,6 +474,7 @@ test("GET /quizzes/admin requires an admin and returns published and draft quizz
   } finally {
     QuizModel.find = originalFind;
     UserModel.findById = originalFindById;
+    QuizQuestionModel.aggregate = originalQuestionAggregate;
     server.closeAllConnections();
     await new Promise<void>((resolve, reject) => {
       server.close((error) => (error ? reject(error) : resolve()));
@@ -814,12 +824,14 @@ test("DELETE /quizzes/:quizId deletes a quiz or returns the appropriate error", 
 test("PATCH /quizzes/:quizId/publication publishes and unpublishes a quiz", async () => {
   const originalFindById = QuizModel.findById;
   const originalSave = QuizModel.prototype.save;
+  const originalQuestionExists = QuizQuestionModel.exists;
   const quiz = new QuizModel({
     title: "Quiz publication",
     createdBy: new Types.ObjectId(),
     isPublished: false,
   });
   let quizToUpdate: InstanceType<typeof QuizModel> | null = quiz;
+  let hasQuestions = true;
   let saveCount = 0;
 
   Object.defineProperty(QuizModel, "findById", {
@@ -831,6 +843,11 @@ test("PATCH /quizzes/:quizId/publication publishes and unpublishes a quiz", asyn
     saveCount += 1;
     return this;
   };
+  Object.defineProperty(QuizQuestionModel, "exists", {
+    configurable: true,
+    writable: true,
+    value: async () => hasQuestions,
+  });
 
   const app = makeAdminApp();
   const server = app.listen(0);
@@ -865,6 +882,19 @@ test("PATCH /quizzes/:quizId/publication publishes and unpublishes a quiz", asyn
     assert.equal(quiz.isPublished, false);
     assert.equal(saveCount, 2);
 
+    hasQuestions = false;
+    const emptyQuizPublishResponse = await fetch(url, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ isPublished: true }),
+    });
+    assert.equal(emptyQuizPublishResponse.status, 400);
+    assert.deepEqual(await emptyQuizPublishResponse.json(), {
+      message: "A quiz must have at least one question before it can be published",
+    });
+    assert.equal(quiz.isPublished, false);
+    assert.equal(saveCount, 2);
+
     const invalidBodyResponse = await fetch(url, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
@@ -894,6 +924,7 @@ test("PATCH /quizzes/:quizId/publication publishes and unpublishes a quiz", asyn
   } finally {
     QuizModel.findById = originalFindById;
     QuizModel.prototype.save = originalSave;
+    QuizQuestionModel.exists = originalQuestionExists;
     server.closeAllConnections();
     await new Promise<void>((resolve, reject) => {
       server.close((error) => (error ? reject(error) : resolve()));

@@ -7,6 +7,7 @@ import {
   deleteQuiz,
   getAdminQuizzes,
   updateQuiz,
+  updateQuizPublication,
 } from "../api/quiz.api";
 import type { Quiz } from "../features/quizzes/types";
 import "./AdminPage.css";
@@ -62,6 +63,21 @@ function AdminPage() {
       input: { title: string; description?: string };
     }) => updateQuiz(quizId, input),
     onSuccess: refreshAfterSave,
+  });
+  const publicationMutation = useMutation({
+    mutationFn: ({
+      quizId,
+      isPublished,
+    }: {
+      quizId: string;
+      isPublished: boolean;
+    }) => updateQuizPublication(quizId, isPublished),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["admin", "quizzes"] }),
+        queryClient.invalidateQueries({ queryKey: ["quizzes"] }),
+      ]);
+    },
   });
   const deleteQuizMutation = useMutation({
     mutationFn: deleteQuiz,
@@ -327,6 +343,40 @@ function AdminPage() {
                           <button
                             className="admin-quiz-edit"
                             type="button"
+                            disabled={
+                              publicationMutation.isPending ||
+                              (!quiz.isPublished && (quiz.questionCount ?? 0) === 0)
+                            }
+                            title={
+                              !quiz.isPublished && (quiz.questionCount ?? 0) === 0
+                                ? "Add at least one question before publishing"
+                                : undefined
+                            }
+                            onClick={() => {
+                              publicationMutation.reset();
+                              publicationMutation.mutate({
+                                quizId: quiz._id,
+                                isPublished: !quiz.isPublished,
+                              });
+                            }}
+                          >
+                            {publicationMutation.isPending &&
+                            publicationMutation.variables?.quizId === quiz._id
+                              ? quiz.isPublished
+                                ? "Unpublishing..."
+                                : "Publishing..."
+                              : quiz.isPublished
+                                ? "Unpublish"
+                                : "Publish"}
+                          </button>
+                          {!quiz.isPublished && (quiz.questionCount ?? 0) === 0 && (
+                            <span className="admin-publish-hint">
+                              Add questions to publish
+                            </span>
+                          )}
+                          <button
+                            className="admin-quiz-edit"
+                            type="button"
                             onClick={() => {
                               createQuizMutation.reset();
                               updateQuizMutation.reset();
@@ -350,6 +400,16 @@ function AdminPage() {
                             Delete
                           </button>
                         </div>
+                        {publicationMutation.isError &&
+                          publicationMutation.variables?.quizId === quiz._id && (
+                            <p
+                              className="admin-publication-error"
+                              role="alert"
+                            >
+                              Could not update publication status:{" "}
+                              {publicationMutation.error.message}
+                            </p>
+                          )}
                       </article>
                     ))}
                   </div>

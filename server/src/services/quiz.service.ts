@@ -26,8 +26,24 @@ const getPublishedQuizzes = async () => {
   return quizzes;
 };
 
-const getAllQuizzes = async () =>
-  QuizModel.find({}).sort({ creationDate: -1 }).exec();
+const getAllQuizzes = async () => {
+  const quizzes = await QuizModel.find({}).sort({ creationDate: -1 }).exec();
+  const questionCounts = await QuizQuestionModel.aggregate<{
+    _id: Types.ObjectId;
+    count: number;
+  }>([
+    { $match: { quizId: { $in: quizzes.map(({ _id }) => _id) } } },
+    { $group: { _id: "$quizId", count: { $sum: 1 } } },
+  ]).exec();
+  const countsByQuizId = new Map(
+    questionCounts.map(({ _id, count }) => [_id.toString(), count]),
+  );
+
+  return quizzes.map((quiz) => ({
+    ...quiz.toObject(),
+    questionCount: countsByQuizId.get(quiz._id.toString()) ?? 0,
+  }));
+};
 
 const getAttemptsForUser = async (userId: Types.ObjectId) =>
   AttemptModel.find()
@@ -109,10 +125,17 @@ const setQuizPublished = async (quizId: string, isPublished: boolean) => {
     return null;
   }
 
+  if (
+    isPublished &&
+    !(await QuizQuestionModel.exists({ quizId }))
+  ) {
+    return { status: "no-questions" as const };
+  }
+
   quiz.isPublished = isPublished;
   await quiz.save();
 
-  return quiz;
+  return { status: "updated" as const, quiz };
 };
 
 const assignQuestionToQuiz = async (

@@ -188,20 +188,26 @@ export const patchQuizPublication = async (
     return;
   }
 
-  const quiz = await setQuizPublished(
+  const result = await setQuizPublished(
     quizIdResult.data,
     req.body.isPublished,
   );
-  if (!quiz) {
+  if (!result) {
     res.status(404).json({ message: "Quiz not found" });
+    return;
+  }
+  if (result.status === "no-questions") {
+    res.status(400).json({
+      message: "A quiz must have at least one question before it can be published",
+    });
     return;
   }
 
   res.status(200).json({
-    message: quiz.isPublished
+    message: result.quiz.isPublished
       ? "Quiz published successfully"
       : "Quiz unpublished successfully",
-    quiz,
+    quiz: result.quiz,
   });
 };
 

@@ -4,6 +4,7 @@ type Quiz = {
     description?: string;
     isPublished: boolean;
     creationDate?: string;
+    questionCount?: number;
 }
 
 type Question = {
