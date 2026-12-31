@@ -9,6 +9,7 @@ import {
   updateQuizSessionProgress,
 } from "../api/quiz.api";
 import { getAuthToken, getAuthUserId } from "../api/auth-session";
+import AdminWorkspaceLink from "../components/AdminWorkspaceLink";
 import {
   createQuizProgress,
   loadAnonymousQuizProgress,
@@ -169,6 +170,7 @@ function TakeQuizPage() {
             <span className="brand-mark">Q</span>
             <span>Quiz App</span>
           </Link>
+          <AdminWorkspaceLink />
         </header>
         <main className="quiz-loading" aria-label="Loading quiz">
           <div />
@@ -187,6 +189,7 @@ function TakeQuizPage() {
             <span className="brand-mark">Q</span>
             <span>Quiz App</span>
           </Link>
+          <AdminWorkspaceLink />
         </header>
         <main className="quiz-state" role="alert">
           <span>Quiz unavailable</span>
@@ -206,6 +209,7 @@ function TakeQuizPage() {
             <span className="brand-mark">Q</span>
             <span>Quiz App</span>
           </Link>
+          <AdminWorkspaceLink />
         </header>
         <main className="quiz-loading" aria-label="Restoring quiz progress">
           <div />
@@ -228,10 +232,13 @@ function TakeQuizPage() {
             <span className="brand-mark">Q</span>
             <span>Quiz App</span>
           </Link>
-          <Link className="login-link" to="/">
-            All quizzes
-            <span aria-hidden="true">↗</span>
-          </Link>
+          <nav className="account-actions" aria-label="Account">
+            <Link className="login-link" to="/">
+              All quizzes
+              <span aria-hidden="true">↗</span>
+            </Link>
+            <AdminWorkspaceLink />
+          </nav>
         </header>
         <main className="quiz-result">
           <div className="quiz-result-heading">
@@ -262,6 +269,7 @@ function TakeQuizPage() {
             <span className="brand-mark">Q</span>
             <span>Quiz App</span>
           </Link>
+          <AdminWorkspaceLink />
         </header>
         <main className="quiz-state">
           <span>{quizSession.quiz.title}</span>
@@ -372,6 +380,7 @@ function TakeQuizPage() {
           <span>Quiz App</span>
         </Link>
         <span className="quiz-header-title">{quizSession.quiz.title}</span>
+        <AdminWorkspaceLink />
       </header>
 
       <main className="quiz-main">

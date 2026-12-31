@@ -43,3 +43,12 @@ export const postLogin = async (
     },
   });
 };
+
+export const getMe = (req: Request, res: Response) => {
+  if (!req.user) {
+    res.status(401).json({ message: "Unauthorized" });
+    return;
+  }
+
+  res.status(200).json(req.user);
+};

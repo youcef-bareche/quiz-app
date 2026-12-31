@@ -1,5 +1,15 @@
 import { getAuthToken } from "./auth-session.js";
 
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
 async function apiFetch<T>(
   path: string,
   options: RequestInit = {},
@@ -17,7 +27,10 @@ async function apiFetch<T>(
   }
   const data = await response.json();
   if (!response.ok) {
-    throw new Error(data.message ?? `HTTP error! status: ${response.status}`);
+    throw new ApiError(
+      data.message ?? `HTTP error! status: ${response.status}`,
+      response.status,
+    );
   }
   return data as T;
 }

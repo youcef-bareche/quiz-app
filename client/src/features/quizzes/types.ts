@@ -3,6 +3,7 @@ type Quiz = {
     title: string;
     description: string;
     isPublished: boolean;
+    creationDate?: string;
 }
 
 type Question = {

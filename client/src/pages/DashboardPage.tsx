@@ -1,13 +1,20 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate } from "react-router-dom";
+import { getCurrentUser } from "../api/auth.api";
 import { clearAuthSession, getAuthToken } from "../api/auth-session";
 import { getMyAttempts, getQuizzes } from "../api/quiz.api";
 import type { Quiz, QuizAttemptSummary } from "../features/quizzes/types";
+import AdminWorkspaceLink from "../components/AdminWorkspaceLink";
 import "./DashboardPage.css";
 
 function DashboardPage() {
   const navigate = useNavigate();
   const isAuthenticated = Boolean(getAuthToken());
+  const userQuery = useQuery({
+    queryKey: ["auth", "me"],
+    queryFn: getCurrentUser,
+    enabled: isAuthenticated,
+  });
   const attemptsQuery = useQuery<QuizAttemptSummary[]>({
     queryKey: ["attempts", "me"],
     queryFn: getMyAttempts,
@@ -48,9 +55,12 @@ function DashboardPage() {
           <span className="brand-mark">Q</span>
           <span>Quiz App</span>
         </Link>
-        <button className="dashboard-logout" type="button" onClick={handleLogout}>
-          Log out
-        </button>
+        <nav className="account-actions" aria-label="Account">
+          <AdminWorkspaceLink />
+          <button className="dashboard-logout" type="button" onClick={handleLogout}>
+            Log out
+          </button>
+        </nav>
       </header>
 
       <main className="dashboard-main">
@@ -64,6 +74,19 @@ function DashboardPage() {
             Your
             <span>dashboard.</span>
           </h1>
+          {userQuery.data && (
+            <p className="dashboard-welcome">
+              {userQuery.data.username}
+              {userQuery.data.isAdmin && (
+                <span className="dashboard-role">Administrator</span>
+              )}
+            </p>
+          )}
+          {userQuery.isError && (
+            <p className="dashboard-user-error" role="alert">
+              Could not load your account: {userQuery.error.message}
+            </p>
+          )}
         </section>
 
         <section className="dashboard-stats" aria-label="Quiz statistics">

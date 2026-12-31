@@ -354,6 +354,63 @@ test("POST /login rejects invalid credentials", async () => {
   }
 });
 
+test("GET /me requires authentication and returns the authenticated user", async () => {
+  const originalFindById = UserModel.findById;
+  const originalJwtSecret = process.env.JWT_SECRET;
+  const jwtSecret = "test-secret-that-is-at-least-32-characters";
+  process.env.JWT_SECRET = jwtSecret;
+  const user = new UserModel({
+    _id: "507f1f77bcf86cd799439011",
+    username: "admin",
+    email: "admin@example.com",
+    password: "not-returned",
+    isAdmin: true,
+  });
+  const token = jwt.sign({ sub: user.id }, jwtSecret, { expiresIn: "15m" });
+  Object.defineProperty(UserModel, "findById", {
+    configurable: true,
+    writable: true,
+    value: () => ({
+      select: () => ({ exec: async () => user }),
+    }),
+  });
+
+  const app = makeApp();
+  const server = app.listen(0);
+
+  try {
+    await new Promise<void>((resolve) => server.once("listening", resolve));
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const url = `http://127.0.0.1:${address.port}/api/auth/me`;
+
+    const unauthenticatedResponse = await fetch(url);
+    assert.equal(unauthenticatedResponse.status, 401);
+
+    const response = await fetch(url, {
+      headers: { authorization: `Bearer ${token}` },
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+      id: user.id,
+      username: "admin",
+      email: "admin@example.com",
+      isAdmin: true,
+    });
+  } finally {
+    UserModel.findById = originalFindById;
+    if (originalJwtSecret === undefined) {
+      delete process.env.JWT_SECRET;
+    } else {
+      process.env.JWT_SECRET = originalJwtSecret;
+    }
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+    });
+  }
+});
+
 test("POST /login upgrades a valid legacy scrypt hash to bcrypt", async () => {
   const originalFindOne = UserModel.findOne;
   const originalSave = UserModel.prototype.save;

@@ -7,12 +7,14 @@ type LoginCredentials = {
 
 type LoginResult = {
   token: string;
-  user: {
-    id: string;
-    username: string;
-    email: string;
-    isAdmin: boolean;
-  };
+  user: AuthUser;
+};
+
+export type AuthUser = {
+  id: string;
+  username: string;
+  email: string;
+  isAdmin: boolean;
 };
 
 type RegisterCredentials = {
@@ -28,6 +30,10 @@ export const login = async (
     method: "POST",
     body: JSON.stringify(credentials),
   });
+};
+
+export const getCurrentUser = async (): Promise<AuthUser> => {
+  return apiFetch<AuthUser>("/auth/me");
 };
 
 export const register = async (

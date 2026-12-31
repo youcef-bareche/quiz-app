@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { login, register } from "../api/auth.api";
 import { storeAuthSession } from "../api/auth-session";
+import AdminWorkspaceLink from "../components/AdminWorkspaceLink";
 import "./AuthPage.css";
 
 function SignupPage() {
@@ -40,10 +41,13 @@ function SignupPage() {
           <span className="brand-mark">Q</span>
           <span>Quiz App</span>
         </Link>
-        <Link className="login-link" to="/login">
-          Log in
-          <span aria-hidden="true">↗</span>
-        </Link>
+        <nav className="account-actions" aria-label="Account">
+          <AdminWorkspaceLink />
+          <Link className="login-link" to="/login">
+            Log in
+            <span aria-hidden="true">↗</span>
+          </Link>
+        </nav>
       </header>
 
       <main className="auth-main">

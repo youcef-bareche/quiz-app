@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { getQuizzes } from "../api/quiz.api";
 import type { Quiz } from "../features/quizzes/types";
 import QuizCard from "../components/QuizCard";
+import AdminWorkspaceLink from "../components/AdminWorkspaceLink";
 import { getAuthToken } from "../api/auth-session";
 import "./HomePage.css";
 
@@ -23,10 +24,13 @@ function HomePage() {
                     <span>Quiz App</span>
                 </Link>
                 {isAuthenticated ? (
-                    <Link className="login-link" to="/dashboard">
-                        Account
-                        <span aria-hidden="true">↗</span>
-                    </Link>
+                    <nav className="account-actions" aria-label="Account">
+                        <Link className="login-link" to="/dashboard">
+                            Account
+                            <span aria-hidden="true">↗</span>
+                        </Link>
+                        <AdminWorkspaceLink />
+                    </nav>
                 ) : (
                     <nav className="auth-links" aria-label="Account">
                         <Link className="login-link" to="/login">Log in</Link>

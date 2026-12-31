@@ -3,6 +3,7 @@ import { getQuizById } from "../api/quiz.api";
 import type { QuizDetails } from "../features/quizzes/types";
 import { useQuery } from "@tanstack/react-query";
 import { getAuthToken } from "../api/auth-session";
+import AdminWorkspaceLink from "../components/AdminWorkspaceLink";
 import "./QuizDetailsPage.css";
 
 function QuizDetailsPage() {
@@ -24,10 +25,13 @@ function QuizDetailsPage() {
           <span>Quiz App</span>
         </Link>
         {isAuthenticated ? (
-          <Link className="login-link" to="/dashboard">
-            Account
-            <span aria-hidden="true">↗</span>
-          </Link>
+          <nav className="account-actions" aria-label="Account">
+            <Link className="login-link" to="/dashboard">
+              Account
+              <span aria-hidden="true">↗</span>
+            </Link>
+            <AdminWorkspaceLink />
+          </nav>
         ) : (
           <nav className="auth-links" aria-label="Account">
             <Link className="login-link" to="/login">Log in</Link>

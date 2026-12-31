@@ -45,6 +45,30 @@
     2px 2px 0 #111111;
 }
 
+.dashboard-welcome {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 24px 0 0;
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.dashboard-role {
+  padding: 6px 10px;
+  background: #dfff00;
+  border: 1px solid #111111;
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.dashboard-user-error {
+  color: #a32121;
+  font-weight: 700;
+}
+
 .dashboard-stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

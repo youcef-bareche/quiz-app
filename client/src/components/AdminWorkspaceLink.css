@@ -1,0 +1,43 @@
+.admin-workspace-link {
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border: 2px solid #111111;
+  color: #111111;
+  background: #dfff00;
+  box-shadow: 3px 3px 0 #111111;
+  text-decoration: none;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.admin-workspace-link:hover,
+.admin-workspace-link:focus-visible {
+  transform: translate(1px, 1px);
+  box-shadow: 2px 2px 0 #111111;
+  outline: none;
+}
+
+.account-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+@media (max-width: 620px) {
+  .admin-workspace-link {
+    min-height: 36px;
+    gap: 5px;
+    padding: 0 8px;
+    font-size: 0.58rem;
+  }
+
+  .account-actions {
+    gap: 8px;
+  }
+}
