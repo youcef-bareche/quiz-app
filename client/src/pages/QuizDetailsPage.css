@@ -116,7 +116,7 @@
 
 .details-summary {
   display: grid;
-  grid-template-columns: 1fr 1.25fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   align-content: start;
   border: 1px solid rgba(247, 245, 237, 0.35);
 }
@@ -132,6 +132,10 @@
 }
 
 .details-stat:nth-child(2) {
+  border-right: 1px solid rgba(247, 245, 237, 0.35);
+}
+
+.details-stat:nth-child(3) {
   border-right: 0;
 }
 

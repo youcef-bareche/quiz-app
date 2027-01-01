@@ -16,6 +16,11 @@ function QuizDetailsPage() {
   });
 
   const isAuthenticated = Boolean(getAuthToken());
+  const estimatedMinutes = (quizDetails?.questions.length ?? 0) === 0
+    ? 0
+    : Math.max(1, Math.ceil((quizDetails?.questions.length ?? 0) * 0.75));
+  const estimatedTime =
+    estimatedMinutes === 1 ? "About 1 min" : `About ${estimatedMinutes} mins`;
 
   return (
     <div className="details-page">
@@ -93,17 +98,25 @@ function QuizDetailsPage() {
                 <span>Format</span>
                 <strong>Multi choice</strong>
               </div>
+              <div className="details-stat">
+                <span>Estimated time</span>
+                <strong>{estimatedTime}</strong>
+              </div>
               {isAuthenticated ? (
                 <p className="details-save-note">
                   <span aria-hidden="true">●</span>
-                  Progress will be saved to your account.
+                  Progress and results will be saved to your account.
                 </p>
               ) : (
                 <p className="details-save-note">
                   <span aria-hidden="true">○</span>
-                  <Link to={`/login?returnTo=${encodeURIComponent(`/quizzes/${quizId}/take`)}`}>
-                    Log in to save progress
-                  </Link>
+                  <span>
+                    Continue as guest, or{" "}
+                    <Link to={`/login?returnTo=${encodeURIComponent(`/quizzes/${quizId}/take`)}`}>
+                      log in to save progress
+                    </Link>
+                    .
+                  </span>
                 </p>
               )}
               <button
@@ -112,7 +125,7 @@ function QuizDetailsPage() {
                 onClick={() => navigate(`/quizzes/${quizId}/take`)}
                 disabled={!quizId}
               >
-                <span>Begin quiz</span>
+                <span>{isAuthenticated ? "Begin quiz" : "Continue as guest"}</span>
                 <span aria-hidden="true">↗</span>
               </button>
             </aside>
