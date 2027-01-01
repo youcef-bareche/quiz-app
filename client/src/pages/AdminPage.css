@@ -534,6 +534,20 @@
   padding: 0 8px;
 }
 
+.admin-assigned-question-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  gap: 6px;
+  max-width: 220px;
+}
+
+.admin-assigned-question-actions button {
+  min-height: 28px;
+  padding: 0 7px;
+  font-size: 0.53rem;
+}
+
 .admin-assigned-question-list strong,
 .admin-available-question strong {
   font-size: 0.75rem;
@@ -904,6 +918,10 @@
     grid-template-columns: 32px minmax(0, 1fr) auto;
   }
 
+  .admin-assigned-question-actions {
+    max-width: 190px;
+  }
+
   .admin-quiz-date {
     display: none;
   }
@@ -1012,6 +1030,13 @@
 
   .admin-question-actions {
     grid-column: 2;
+  }
+
+  .admin-assigned-question-actions {
+    flex: 1 1 100%;
+    justify-content: start;
+    max-width: none;
+    margin-left: 28px;
   }
 
   .admin-question-error {

@@ -85,6 +85,20 @@ export const removeQuestionFromQuiz = async (
   );
 };
 
+export const reorderQuizQuestion = async (
+  quizId: string,
+  questionId: string,
+  order: number,
+): Promise<void> => {
+  await apiFetch<{ message: string }>(
+    `/quizzes/${quizId}/questions/${questionId}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ order }),
+    },
+  );
+};
+
 export const getMyAttempts = async (): Promise<QuizAttemptSummary[]> => {
   return apiFetch<QuizAttemptSummary[]>("/attempts/me");
 };

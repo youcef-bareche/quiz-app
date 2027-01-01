@@ -16,6 +16,7 @@ import {
   getAdminQuizzes,
   getQuizQuestions,
   removeQuestionFromQuiz,
+  reorderQuizQuestion,
   updateQuiz,
   updateQuizPublication,
 } from "../api/quiz.api";
@@ -206,6 +207,25 @@ function AdminPage() {
         queryClient.invalidateQueries({ queryKey: ["admin", "questions"] }),
         queryClient.invalidateQueries({ queryKey: ["admin", "quizzes"] }),
         queryClient.invalidateQueries({ queryKey: ["quizzes"] }),
+        queryClient.invalidateQueries({ queryKey: ["quiz"] }),
+      ]);
+    },
+  });
+  const reorderAssignedQuestionMutation = useMutation({
+    mutationFn: ({
+      quizId,
+      questionId,
+      order,
+    }: {
+      quizId: string;
+      questionId: string;
+      order: number;
+    }) => reorderQuizQuestion(quizId, questionId, order),
+    onSuccess: async (_result, variables) => {
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ["admin", "quiz-questions", variables.quizId],
+        }),
         queryClient.invalidateQueries({ queryKey: ["quiz"] }),
       ]);
     },
@@ -761,12 +781,16 @@ function AdminPage() {
                 disabled={
                   quizzesQuery.isPending ||
                   quizzes.length === 0 ||
-                  assignQuestionsMutation.isPending
+                  assignQuestionsMutation.isPending ||
+                  removeAssignedQuestionMutation.isPending ||
+                  reorderAssignedQuestionMutation.isPending
                 }
                 onChange={(event) => {
                   setCompositionQuizId(event.target.value);
                   setSelectedQuestionIds([]);
                   assignQuestionsMutation.reset();
+                  removeAssignedQuestionMutation.reset();
+                  reorderAssignedQuestionMutation.reset();
                 }}
               >
                 {quizzes.length === 0 && (
@@ -817,6 +841,11 @@ function AdminPage() {
                         {assignedQuestionsQuery.error.message}
                       </p>
                     )}
+                    {reorderAssignedQuestionMutation.isPending && (
+                      <p className="admin-feedback" role="status" aria-live="polite">
+                        Saving question order...
+                      </p>
+                    )}
                     {!assignedQuestionsQuery.isPending &&
                       !assignedQuestionsQuery.isError &&
                       assignedQuestionsQuery.data?.length === 0 && (
@@ -828,7 +857,7 @@ function AdminPage() {
                       !assignedQuestionsQuery.isError &&
                       (assignedQuestionsQuery.data?.length ?? 0) > 0 && (
                         <ol className="admin-assigned-question-list">
-                          {assignedQuestionsQuery.data?.map((question) => (
+                          {assignedQuestionsQuery.data?.map((question, index) => (
                             <li key={question._id}>
                               <span>{String(question.order + 1).padStart(2, "0")}</span>
                               <div>
@@ -842,28 +871,82 @@ function AdminPage() {
                                       {removeAssignedQuestionMutation.error.message}
                                     </small>
                                   )}
+                                {reorderAssignedQuestionMutation.isError &&
+                                  reorderAssignedQuestionMutation.variables
+                                    ?.questionId === question._id && (
+                                    <small className="admin-unassign-error" role="alert">
+                                      Could not update order:{" "}
+                                      {reorderAssignedQuestionMutation.error.message}
+                                    </small>
+                                  )}
                               </div>
-                              <button
-                                className="admin-quiz-delete"
-                                type="button"
-                                disabled={
-                                  removeAssignedQuestionMutation.isPending ||
-                                  assignQuestionsMutation.isPending
-                                }
-                                onClick={() => {
-                                  removeAssignedQuestionMutation.reset();
-                                  removeAssignedQuestionMutation.mutate({
-                                    quizId: compositionQuizId,
-                                    questionId: question._id,
-                                  });
-                                }}
-                              >
-                                {removeAssignedQuestionMutation.isPending &&
-                                removeAssignedQuestionMutation.variables
-                                  ?.questionId === question._id
-                                  ? "Removing..."
-                                  : "Remove"}
-                              </button>
+                              <div className="admin-assigned-question-actions">
+                                <button
+                                  className="admin-quiz-edit"
+                                  type="button"
+                                  aria-label={`Move question ${index + 1} up`}
+                                  disabled={
+                                    index === 0 ||
+                                    reorderAssignedQuestionMutation.isPending ||
+                                    removeAssignedQuestionMutation.isPending ||
+                                    assignQuestionsMutation.isPending
+                                  }
+                                  onClick={() => {
+                                    reorderAssignedQuestionMutation.reset();
+                                    reorderAssignedQuestionMutation.mutate({
+                                      quizId: compositionQuizId,
+                                      questionId: question._id,
+                                      order: question.order - 1,
+                                    });
+                                  }}
+                                >
+                                  Move up
+                                </button>
+                                <button
+                                  className="admin-quiz-edit"
+                                  type="button"
+                                  aria-label={`Move question ${index + 1} down`}
+                                  disabled={
+                                    index ===
+                                      (assignedQuestionsQuery.data?.length ?? 0) - 1 ||
+                                    reorderAssignedQuestionMutation.isPending ||
+                                    removeAssignedQuestionMutation.isPending ||
+                                    assignQuestionsMutation.isPending
+                                  }
+                                  onClick={() => {
+                                    reorderAssignedQuestionMutation.reset();
+                                    reorderAssignedQuestionMutation.mutate({
+                                      quizId: compositionQuizId,
+                                      questionId: question._id,
+                                      order: question.order + 1,
+                                    });
+                                  }}
+                                >
+                                  Move down
+                                </button>
+                                <button
+                                  className="admin-quiz-delete"
+                                  type="button"
+                                  disabled={
+                                    removeAssignedQuestionMutation.isPending ||
+                                    reorderAssignedQuestionMutation.isPending ||
+                                    assignQuestionsMutation.isPending
+                                  }
+                                  onClick={() => {
+                                    removeAssignedQuestionMutation.reset();
+                                    removeAssignedQuestionMutation.mutate({
+                                      quizId: compositionQuizId,
+                                      questionId: question._id,
+                                    });
+                                  }}
+                                >
+                                  {removeAssignedQuestionMutation.isPending &&
+                                  removeAssignedQuestionMutation.variables
+                                    ?.questionId === question._id
+                                    ? "Removing..."
+                                    : "Remove"}
+                                </button>
+                              </div>
                             </li>
                           ))}
                         </ol>
@@ -925,7 +1008,11 @@ function AdminPage() {
                               <input
                                 type="checkbox"
                                 checked={selectedQuestionIds.includes(question._id)}
-                                disabled={assignQuestionsMutation.isPending}
+                                disabled={
+                                  assignQuestionsMutation.isPending ||
+                                  removeAssignedQuestionMutation.isPending ||
+                                  reorderAssignedQuestionMutation.isPending
+                                }
                                 onChange={(event) => {
                                   setSelectedQuestionIds((current) =>
                                     event.target.checked
@@ -967,6 +1054,7 @@ function AdminPage() {
                       questionsQuery.isPending ||
                       questionsQuery.isError ||
                       removeAssignedQuestionMutation.isPending ||
+                      reorderAssignedQuestionMutation.isPending ||
                       assignQuestionsMutation.isPending
                     }
                     onClick={() => {
