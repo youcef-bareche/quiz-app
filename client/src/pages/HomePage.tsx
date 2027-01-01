@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { getQuizzes } from "../api/quiz.api";
 import type { Quiz } from "../features/quizzes/types";
@@ -12,9 +13,36 @@ function HomePage() {
         queryKey: ["quizzes"],
         queryFn: getQuizzes,
     });
+    const [searchTerm, setSearchTerm] = useState("");
+    const [difficultyFilter, setDifficultyFilter] = useState("all");
 
     const publishedQuizzes = quizzes?.filter((quiz) => quiz.isPublished) ?? [];
     const isAuthenticated = Boolean(getAuthToken());
+    const getQuizDifficulty = (quiz: Quiz) => {
+        const questionCount = quiz.questionCount ?? 0;
+        if (questionCount <= 5) {
+            return "quick";
+        }
+        if (questionCount <= 10) {
+            return "medium";
+        }
+        return "challenging";
+    };
+    const filteredQuizzes = useMemo(() => {
+        const normalizedSearch = searchTerm.trim().toLowerCase();
+
+        return publishedQuizzes.filter((quiz) => {
+            const matchesSearch =
+                normalizedSearch.length === 0 ||
+                quiz.title.toLowerCase().includes(normalizedSearch) ||
+                (quiz.description ?? "").toLowerCase().includes(normalizedSearch);
+            const matchesDifficulty =
+                difficultyFilter === "all" ||
+                getQuizDifficulty(quiz) === difficultyFilter;
+
+            return matchesSearch && matchesDifficulty;
+        });
+    }, [publishedQuizzes, searchTerm, difficultyFilter]);
 
     return (
         <div className="home-page">
@@ -64,10 +92,42 @@ function HomePage() {
                         <h2 id="quiz-list-title">Pick a quiz</h2>
                         {!isPending && !isError && (
                             <span>
-                                {String(publishedQuizzes.length).padStart(2, "0")} available
+                                {String(filteredQuizzes.length).padStart(2, "0")} shown
                             </span>
                         )}
                     </div>
+
+                    {!isPending && !isError && publishedQuizzes.length > 0 && (
+                        <div className="quiz-discovery" aria-label="Quiz discovery">
+                            <label className="quiz-search">
+                                <span>Search quizzes</span>
+                                <input
+                                    type="search"
+                                    value={searchTerm}
+                                    onChange={(event) => setSearchTerm(event.target.value)}
+                                    placeholder="Title or topic"
+                                />
+                            </label>
+                            <div className="quiz-filters" aria-label="Filter by quiz length">
+                                {[
+                                    ["all", "All"],
+                                    ["quick", "Quick"],
+                                    ["medium", "Medium"],
+                                    ["challenging", "Challenging"],
+                                ].map(([value, label]) => (
+                                    <button
+                                        key={value}
+                                        type="button"
+                                        className={difficultyFilter === value ? "is-active" : ""}
+                                        aria-pressed={difficultyFilter === value}
+                                        onClick={() => setDifficultyFilter(value)}
+                                    >
+                                        {label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    )}
 
                     {isPending && (
                         <div className="quiz-grid" aria-label="Loading quizzes">
@@ -95,9 +155,29 @@ function HomePage() {
                         </div>
                     )}
 
-                    {!isPending && !isError && publishedQuizzes.length > 0 && (
+                    {!isPending &&
+                        !isError &&
+                        publishedQuizzes.length > 0 &&
+                        filteredQuizzes.length === 0 && (
+                            <div className="home-state" role="status">
+                                <span>No matching quizzes.</span>
+                                <p>Try another search or filter.</p>
+                                <button
+                                    className="quiz-clear-filters"
+                                    type="button"
+                                    onClick={() => {
+                                        setSearchTerm("");
+                                        setDifficultyFilter("all");
+                                    }}
+                                >
+                                    Clear filters
+                                </button>
+                            </div>
+                        )}
+
+                    {!isPending && !isError && filteredQuizzes.length > 0 && (
                         <div className="quiz-grid">
-                            {publishedQuizzes.map((quiz, index) => (
+                            {filteredQuizzes.map((quiz, index) => (
                                 <QuizCard
                                     key={quiz._id}
                                     quiz={quiz}

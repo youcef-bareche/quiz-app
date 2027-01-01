@@ -192,6 +192,85 @@
   color: #dfff00;
 }
 
+.quiz-discovery {
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) auto;
+  align-items: end;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.quiz-search {
+  display: grid;
+  gap: 8px;
+}
+
+.quiz-search > span {
+  color: #dfff00;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.quiz-search input {
+  width: 100%;
+  height: 52px;
+  border: 1.5px solid #f7f5ed;
+  border-radius: 0;
+  background: #111111;
+  color: #f7f5ed;
+  padding: 0 14px;
+  outline: none;
+}
+
+.quiz-search input::placeholder {
+  color: rgba(247, 245, 237, 0.55);
+}
+
+.quiz-search input:focus {
+  border-color: #dfff00;
+  box-shadow: inset 0 -3px 0 #dfff00;
+}
+
+.quiz-filters {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.quiz-filters button,
+.quiz-clear-filters {
+  min-height: 52px;
+  border: 1.5px solid #f7f5ed;
+  border-radius: 0;
+  background: transparent;
+  color: #f7f5ed;
+  padding: 0 14px;
+  cursor: pointer;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.quiz-filters button.is-active,
+.quiz-filters button:focus-visible,
+.quiz-filters button:hover {
+  border-color: #dfff00;
+  background: #dfff00;
+  color: #111111;
+  outline: none;
+}
+
+.quiz-clear-filters {
+  justify-self: center;
+  border-color: #111111;
+  background: #dfff00;
+  color: #111111;
+}
+
 .quiz-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -227,6 +306,18 @@
   align-items: start;
   padding-bottom: 24px;
   border-bottom: 1px solid #111111;
+}
+
+.quiz-card-meta {
+  display: grid;
+  gap: 4px;
+  margin-left: auto;
+  margin-right: 12px;
+  text-align: right;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .quiz-card-number {
@@ -365,6 +456,14 @@
 
   .quiz-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .quiz-discovery {
+    grid-template-columns: 1fr;
+  }
+
+  .quiz-filters {
+    justify-content: flex-start;
   }
 }
 
